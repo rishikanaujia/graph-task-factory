@@ -43,7 +43,7 @@ When behaviour changes, update the document that describes it in the same change
 - **Models propose; execution decides.** Whether a task is accepted is decided only by running queries and comparing what they return. No model's opinion of a task accepts or rejects it.
 - **The hard checks cannot be disabled** by any setting or flag.
 - **Fail closed.** A check that cannot be carried out counts as failed.
-- **Read-only.** Nothing is ever written to a connected database. (`dev_tools/seed_postgres.py` fills a development database of made-up data; it is not the engine and connects on its own.)
+- **Read-only.** Nothing is ever written to a connected database. (`dev_tools/seed_postgres.py` fills a development database of made-up data, and `dev_tools/make_sample.py` writes the sample SQLite file in `examples/`; neither is the engine, and both take their rows from `dev_tools/shop_data.py`.)
 - **What is validated is what is packaged.** The expected result is the stored SQL's output, never a model's statement of it.
 - **A solver never sees the reference SQL or the expected result.** When solvers are scored, none is shown a task's tables either.
 - **A run is two steps,** `propose` and `pipeline.work_task`, so that it can be stored as it goes, stopped and carried on. `pipeline.run` is the two in a loop; do not put logic there that the steps need.
@@ -144,6 +144,9 @@ One module per check under `engine/checks/`, each returning a structured result 
 
 ```bash
 uv sync                                                    # install
+# The sample in examples/: the made-up shop as SQLite and its graph. A test holds the two together; after changing
+# dev_tools/shop_data.py, write both again (remove them first) and commit them, the store's wal/*.log included:
+uv run python dev_tools/make_sample.py examples/shop.sqlite && uv run graph-task-factory graph --type sqlite --database examples/shop.sqlite --store examples/shop.store
 uv run ruff check . && uv run ruff format --check . && uv run pytest   # what CI runs
 uv run graph-task-factory schema --type sqlite --database path/to/file.sqlite --columns
 uv run graph-task-factory graph --type sqlite --database path/to/file.sqlite --store path/to/store   # build the graph store
@@ -173,7 +176,7 @@ GTF_DB_PASSWORD="$(docker exec beaver-mysql printenv MYSQL_ROOT_PASSWORD)" \
 GTF_MYSQL_TESTS=1 GTF_MYSQL_HOST=127.0.0.1 GTF_MYSQL_PORT=3307 GTF_MYSQL_DATABASE=dw GTF_MYSQL_USER=root \
   GTF_DB_PASSWORD="$(docker exec beaver-mysql printenv MYSQL_ROOT_PASSWORD)" uv run pytest
 # The second development database is the local container gtf-postgres (database shop, port 5433): a made-up
-# retail database with declared keys, filled by dev_tools/seed_postgres.py, the only tool here that writes to a database.
+# retail database with declared keys, filled by dev_tools/seed_postgres.py; with make_sample.py, the only tools here that write a database.
 GTF_DB_PASSWORD="$(docker exec gtf-postgres printenv POSTGRES_PASSWORD)" \
   uv run graph-task-factory schema --type postgresql --host 127.0.0.1 --port 5433 --database shop --user postgres --plain
 # Connections are encrypted unless --plain is given; that container offers no TLS, so every command on it needs --plain.

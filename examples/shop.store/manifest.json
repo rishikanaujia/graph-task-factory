@@ -1,0 +1,201 @@
+{
+  "format_version": 5,
+  "next_node_id": 1164,
+  "next_rel_id": 1239,
+  "checkpoint_lsn": 12,
+  "commit_ts": 12,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-335e9e3386eb0c1a76354ceae55196b3.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 1164,
+      "bytes": 23806
+    }
+  ],
+  "rel_parts": [
+    {
+      "path": "relationships/0-262144-4bd5c719708e2dd959763ca7bfbcbb7d.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 1239,
+      "bytes": 26533
+    }
+  ],
+  "bytes_per_node": 20.45189003436426,
+  "bytes_per_rel": 21.414850686037127,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "column_key",
+      "label": "Column",
+      "property": "key#RANGE#column_key"
+    },
+    {
+      "name": "source_id",
+      "label": "Source",
+      "property": "id#RANGE#source_id"
+    },
+    {
+      "name": "table_name",
+      "label": "Table",
+      "property": "name#RANGE#table_name"
+    },
+    {
+      "name": "value_text",
+      "label": "Value",
+      "property": "text#RANGE#value_text"
+    },
+    {
+      "name": "value_words",
+      "label": "Value",
+      "property": "text#FULLTEXT#value_words"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "column_key",
+      "relationship": false,
+      "label": "Column",
+      "properties": [
+        "key"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "source_id",
+      "relationship": false,
+      "label": "Source",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "table_name",
+      "relationship": false,
+      "label": "Table",
+      "properties": [
+        "name"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "value_text",
+      "relationship": false,
+      "label": "Value",
+      "properties": [
+        "text"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "column_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Column"
+        ],
+        "properties": [
+          "key"
+        ],
+        "with_properties": []
+      },
+      "source_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Source"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "table_name": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Table"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "value_text": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Value"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      },
+      "value_words": {
+        "kind": "Fulltext",
+        "relationship": false,
+        "labels": [
+          "Value"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "column_key": {},
+      "source_id": {},
+      "table_name": {},
+      "value_text": {},
+      "value_words": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "fulltext.analyzer": {
+              "t": "string",
+              "v": "standard-no-stop-words"
+            },
+            "fulltext.eventually_consistent": {
+              "t": "bool",
+              "v": false
+            }
+          }
+        }
+      }
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

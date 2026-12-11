@@ -65,6 +65,12 @@ Tried in slice E10, on 1.5.0:
 - The index over the development database's 168,776 values adds little: the store is 10.6 MB with it, and a question is grounded (several exact lookups and one search) in 0.5 to 0.7 seconds.
 - Adding the index changed the store's format number to 4; a store built before is refused and has to be rebuilt.
 
+Tried on 11 December 2026, on 1.5.0, when the sample graph was put in the repository (`examples/shop.store`):
+
+- A store copied to another folder opens read-only and answers, so a store can be shipped as files.
+- It is a folder, and every file in it is needed. Without the write-ahead log (`wal/*.log`, 8 bytes here) it is refused, `read-only open requires an existing WAL`; without the `.relate.lock` and `.relate.writer` markers it is refused as not a database. The repository's ignore rules leave out `*.log`, so the sample's log is named back in.
+- Opening it to read does not change it: every file was the same before and after a run that read it throughout.
+
 ## Used later, with known limits
 
 | Fact | Consequence |

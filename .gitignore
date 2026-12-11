@@ -239,3 +239,6 @@ deploy/.env*
 *.dump
 stores.tar.gz
 MANIFEST
+
+# The sample graph ships whole: Relate will not open a store read-only without its write-ahead log.
+!examples/shop.store/wal/*.log

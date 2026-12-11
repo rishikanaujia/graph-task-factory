@@ -3,7 +3,8 @@
 Unlike the development MySQL database, this one declares its keys, uses
 PostgreSQL's own types (an enum, booleans, numerics, timestamps with a zone,
 JSON) and has a view. Everything in it is generated here from a fixed seed, so
-two runs give the same database and nothing in it is anybody's data.
+two runs give the same database and nothing in it is anybody's data. The rows
+come from `shop_data.py`, which the SQLite sample is made from too.
 
 This is the only tool in the repository that writes to a database, and it is
 not part of the engine: it connects with the driver directly, as an account
@@ -17,12 +18,11 @@ from __future__ import annotations
 
 import argparse
 import os
-import random
-from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
+from shop_data import TABLES, generate
 
 DDL = """
 CREATE TYPE {s}.order_status AS ENUM ('placed', 'shipped', 'delivered', 'returned', 'cancelled');
@@ -56,28 +56,6 @@ CREATE TABLE {s}.returns (
 CREATE VIEW {s}.open_stores AS SELECT store_id, store_name, region_code FROM {s}.stores WHERE is_open;
 """
 
-REGIONS = [
-    ("NE", "North East", "United Kingdom"), ("NW", "North West", "United Kingdom"), ("LDN", "London", "United Kingdom"),
-    ("SC", "Scotland", "United Kingdom"), ("WA", "Wales", "United Kingdom"), ("DUB", "Dublin", "Ireland"),
-    ("CRK", "Cork", "Ireland"), ("IDF", "Île-de-France", "France"),
-]  # fmt: skip
-CATEGORIES = [
-    ("Running Shoes", "Footwear"), ("Walking Boots", "Footwear"), ("Sandals", "Footwear"), ("Rain Jackets", "Clothing"),
-    ("Base Layers", "Clothing"), ("Fleeces", "Clothing"), ("Tents", "Camping"), ("Sleeping Bags", "Camping"),
-    ("Stoves", "Camping"), ("Day Packs", "Bags"), ("Travel Bags", "Bags"), ("Head Torches", "Accessories"),
-    ("Water Bottles", "Accessories"), ("Maps & Guides", "Accessories"),
-]  # fmt: skip
-ADJECTIVES = ["Alpine", "Coastal", "Summit", "Trail", "Ridge", "Harbour", "Moorland", "Glen", "Fell", "Tarn"]
-SEGMENTS = ["Consumer", "Club Member", "Trade", "Education"]
-TIERS = ["Bronze", "Silver", "Gold", None]
-CHANNELS = ["In Store", "Web", "Mobile App", "Phone"]
-PAYMENTS = ["Card", "Cash", "Gift Card", "Account"]
-STATUSES = ["delivered"] * 6 + ["shipped", "placed", "returned", "cancelled"]
-REASONS = ["Wrong size", "Faulty", "Changed mind", "Arrived late", "Not as described"]
-FORMATS = ["High Street", "Retail Park", "Outlet"]
-FIRST = ["Ada", "Ben", "Cara", "Dev", "Elin", "Finn", "Gwen", "Hari", "Isla", "Jon", "Kit", "Lena", "Milo", "Nia"]
-LAST = ["Archer", "Bell", "Cole", "Drake", "Ellis", "Frost", "Grant", "Hale", "Ives", "Joyce", "Kerr", "Lowe"]
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -88,9 +66,7 @@ def main() -> None:
     parser.add_argument("--schema", default="public")
     parser.add_argument("--orders", type=int, default=20000)
     args = parser.parse_args()
-    rng = random.Random(11)  # noqa: S311 - made-up data, not a secret
     s = sql.Identifier(args.schema)
-    start = date(2024, 1, 1)
 
     with (
         psycopg.connect(
@@ -109,52 +85,18 @@ def main() -> None:
             marks = sql.SQL(", ").join(sql.Placeholder() * len(rows[0]))
             cur.executemany(sql.SQL("INSERT INTO {}.{} VALUES ({})").format(s, sql.Identifier(table), marks), rows)
 
-        insert("regions", REGIONS)
-        stores = [
-            (i, f"{rng.choice(ADJECTIVES)} Outdoors {REGIONS[i % 8][1]} {i}", REGIONS[i % 8][0], FORMATS[i % 3],
-             start - timedelta(days=rng.randrange(200, 4000)), i % 9 != 0)
-            for i in range(1, 41)
-        ]  # fmt: skip
-        insert("stores", stores)
-        insert("categories", [(i, name, dept) for i, (name, dept) in enumerate(CATEGORIES, 1)])
-        countries = ["United Kingdom", "Ireland", "France", "Germany", "Portugal", "Vietnam"]
-        insert("suppliers", [(i, f"{LAST[i % 12]} & {LAST[(i * 5) % 12]} Supply {i}", countries[i % 6], "ABC"[i % 3])
-                             for i in range(1, 31)])  # fmt: skip
-        products = [
-            (i, f"{rng.choice(ADJECTIVES)} {CATEGORIES[i % 14][0][:-1]} {i}", i % 14 + 1, rng.randrange(1, 31),
-             round(rng.uniform(4, 320), 2), i % 17 == 0,
-             Jsonb({"colour": rng.choice(["red", "blue", "green", "black"]), "weight_g": rng.randrange(80, 3000)}))
-            for i in range(1, 401)
-        ]  # fmt: skip
-        insert("products", products)
-        customers = [
-            (i, f"{rng.choice(FIRST)} {rng.choice(LAST)}", f"customer{i}@example.com", SEGMENTS[min(rng.randrange(7), 3)],
-             rng.choice(REGIONS)[0], start - timedelta(days=rng.randrange(0, 2500)), rng.choice(TIERS))
-            for i in range(1, 3001)
-        ]  # fmt: skip
-        insert("customers", customers)
-        orders, lines, returns = [], [], []
-        for i in range(1, args.orders + 1):
-            status = rng.choice(STATUSES)
-            placed = datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=rng.randrange(0, 60 * 24 * 700))  # noqa: UP017
-            orders.append((i, rng.randrange(1, 3001), rng.randrange(1, 41), status, rng.choice(CHANNELS), placed,
-                           rng.choice(PAYMENTS)))  # fmt: skip
-            total = 0.0
-            for line in range(1, rng.randrange(1, 5) + 1):
-                product = rng.choice(products)
-                quantity = rng.randrange(1, 4)
-                amount = round(float(product[4]) * quantity, 2)
-                total += amount
-                lines.append((i, line, product[0], quantity, amount))
-            if status == "returned":
-                returns.append((len(returns) + 1, i, rng.choice(REASONS), round(total, 2),
-                                placed.date() + timedelta(days=rng.randrange(1, 30))))  # fmt: skip
-        insert("orders", orders)
-        insert("order_lines", lines)
-        insert("returns", returns)
+        rows = generate(args.orders)
+        for table in TABLES:
+            if table == "products":
+                rows[table] = [(*row[:-1], Jsonb(row[-1])) for row in rows[table]]
+            insert(table, rows[table])
         conn.commit()
         cur.execute(sql.SQL("ANALYZE"))
-    print(f"Seeded schema {args.schema!r}: {len(orders):,} orders, {len(lines):,} lines, {len(returns):,} returns.")
+    print(
+        f"Seeded schema {args.schema!r}: "
+        + ", ".join(f"{len(rows[t]):,} {t}" for t in ("orders", "order_lines", "returns"))
+        + "."
+    )
 
 
 if __name__ == "__main__":
