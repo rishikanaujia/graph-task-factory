@@ -3,6 +3,7 @@
 // Task sets: named working lists of approved tasks, each of one connection.
 // A set is not what anything is measured on; a frozen version of one is.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -66,7 +67,9 @@ export default function TaskSets() {
           {state.message}
         </p>
       ) : null}
-      {loaded && loaded.sets.length === 0 ? <p className="pending">There is no task set yet.</p> : null}
+      {loaded && loaded.sets.length === 0 ? (
+        <Empty>There is no task set yet. A set gathers approved tasks of one connection; make one below.</Empty>
+      ) : null}
       {loaded && loaded.sets.length > 0 ? (
         <table className="table">
           <thead>
@@ -140,6 +143,7 @@ export default function TaskSets() {
                 <button type="submit" className="primary" disabled={busy || !name.trim()}>
                   Make set
                 </button>
+                {name.trim() ? null : <span className="why-not">Give the set a name.</span>}
               </div>
             </form>
           )}

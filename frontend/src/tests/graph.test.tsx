@@ -149,7 +149,7 @@ describe("the graph's tables", () => {
     expect(within(rows[1]!).getByRole("link", { name: "open stores" })).toHaveAttribute("href", `${PAGES}/table?name=open+stores`);
     expect(rows[1]).toHaveTextContent("view");
     expect(within(rows[1]!).getByText("unknown")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "All joins" })).toHaveAttribute("href", `${PAGES}/joins`);
+    expect(screen.getByRole("link", { name: "Joins" })).toHaveAttribute("href", `${PAGES}/joins`);
     expect(screen.queryByText(/The scope has changed/)).not.toBeInTheDocument();
   });
 

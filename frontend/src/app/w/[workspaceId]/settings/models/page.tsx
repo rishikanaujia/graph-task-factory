@@ -216,7 +216,7 @@ function Form({ loaded, isOwner, workspaceId, reload }: { loaded: ModelSettings;
           No service that generates tasks has started on this installation, so what it offers is not known.
         </p>
       ) : (
-        <table className="table">
+        <table className="table offered">
           <thead>
             <tr>
               <th scope="col">Provider</th>
@@ -232,7 +232,19 @@ function Form({ loaded, isOwner, workspaceId, reload }: { loaded: ModelSettings;
                   <span className="muted small cell-sub">listed {ago(offer.reported_at)}</span>
                 </th>
                 <td>{offer.local ? "Stay on this installation" : "Leave this installation"}</td>
-                <td>{offer.problem ? <span className="muted">{offer.problem}</span> : offer.models.join(", ")}</td>
+                <td>
+                  {offer.problem ? (
+                    <span className="muted">{offer.problem}</span>
+                  ) : (
+                    <ul className="tags" aria-label={`Models ${providerLabel(offer.provider)} offers`}>
+                      {offer.models.map((model) => (
+                        <li key={model} className="tag">
+                          {model}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -395,6 +395,25 @@ textarea {
   color: var(--text);
 }
 
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 20px;
+  padding: 24px 28px;
+  border: 1px dashed var(--faint);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.empty > p {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--text);
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -909,6 +928,32 @@ button.primary {
   cursor: default;
 }
 
+/* A button that removes or ends something, before it is confirmed: outlined, in red, so that it never
+   looks like the page's next step. The red, filled button is kept for the confirmation itself. */
+.secondary.destructive {
+  border-color: #f1b8b3;
+  color: var(--danger);
+}
+
+.secondary.destructive:hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* A button in a table row: small, so that a row's decisions do not outweigh its content. */
+.secondary.small,
+.danger.small {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* Why a button cannot be pressed yet, beside it. */
+.why-not {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* A table is a card of its own: white, rounded, its heading row on a sunk band. */
 .table {
   width: 100%;
@@ -922,13 +967,41 @@ button.primary {
   box-shadow: var(--shadow);
 }
 
+/* A cell breaks between words, and inside a word only when the word alone is wider than the cell:
+   "anywhere" let the browser squeeze a column to one letter a line. */
 .table th,
 .table td {
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/* Small labels in a row: a model, a recorded value. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.table.offered th[scope="row"],
+.table.offered td:nth-child(2) {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .table tbody tr:last-child th,
@@ -1402,6 +1475,122 @@ a.tile:hover {
   align-items: flex-end;
   gap: 10px;
   margin-top: 24px;
+}
+
+/* A connection's way to tasks, as four steps: done, where the person is, and still to come. */
+.steps-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.strip-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.strip-step + .strip-step {
+  border-left: 1px solid var(--line);
+}
+
+.strip-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.strip-step.done .strip-number {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: #ffffff;
+}
+
+.strip-step.current {
+  background: var(--accent-soft);
+}
+
+.strip-step.current .strip-number {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.strip-title,
+.strip-said {
+  display: block;
+}
+
+.strip-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.strip-said {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .steps-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .strip-step:nth-child(3) {
+    border-left: 0;
+  }
+
+  .strip-step:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* Choosing one of a few: a sunk track, the chosen part raised on it. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunk);
+}
+
+.segment {
+  height: calc(var(--control) - 8px);
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segment[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--accent);
 }
 
 .toolbar-filter {
@@ -1931,7 +2120,7 @@ fieldset.field .check strong {
 
 .detail {
   display: block;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .toolbar .field-short input[type="date"] {
@@ -2215,4 +2404,213 @@ fieldset.field .check strong {
   fill: var(--surface);
   stroke: var(--faint);
   stroke-dasharray: 4 2;
+}
+
+/* -- a task's page: what is read on the left, what is decided on the right */
+
+.task-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 28px;
+  align-items: start;
+  margin-top: 24px;
+}
+
+.task-main > h2.first,
+.task-main > :first-child {
+  margin-top: 0;
+}
+
+/* The side stays in view while the task is read; on a short window it scrolls on its own. */
+.task-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.task-side > .result.spaced,
+.task-side > .spaced {
+  margin-top: 0;
+}
+
+.task-side > h2 {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+
+.task-side > p {
+  margin: 0;
+}
+
+.task-side .actions > button {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1000px) {
+  .task-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On a narrow window the decision comes first, then what it is about. */
+  .task-side {
+    position: static;
+    order: -1;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* The nine checks at a glance, above the sentence each says. */
+.check-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.check-marks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.check-marks .check-passed {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.check-marks .check-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* A run's outcomes as figures: smaller tiles, the accepted one in green. */
+.tiles.outcome {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin-top: 20px;
+}
+
+.tiles.outcome .tile {
+  padding: 14px 16px;
+}
+
+.tiles.outcome .tile-figure {
+  font-size: 26px;
+}
+
+.tiles.outcome .tile.accepted .tile-figure {
+  color: var(--ok);
+}
+
+/* -- starting a run: the choices on the left, what they add up to on the right, kept in view */
+
+.form.run-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.run-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.run-summary {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.run-summary > h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.summary-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.summary-list dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.summary-list dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.run-summary .actions > .primary {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1000px) {
+  .form.run-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .run-summary {
+    position: static;
+  }
+}
+
+/* A long page's buttons stay at the bottom of the window while it is worked through. */
+.sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(4px);
+}
+
+.sticky-bar-note {
+  margin-right: auto;
 }

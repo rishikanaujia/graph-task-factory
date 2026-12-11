@@ -262,7 +262,11 @@ function Chooser({
             A row count with ~ is the database&apos;s own estimate. An estimate of 0 does not mean the table is empty.
           </p>
 
-          <div className="actions spaced">
+          {/* A long list of tables: its buttons stay at the bottom of the window, with how many are chosen. */}
+          <div className="actions spaced sticky-bar">
+            {canChange ? (
+              <span className="muted small sticky-bar-note">{count(kept.length)} chosen</span>
+            ) : null}
             {canChange ? (
               <button
                 type="button"

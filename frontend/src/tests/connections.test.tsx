@@ -10,7 +10,7 @@ import NewConnection from "@/app/w/[workspaceId]/connections/new/page";
 import Connections from "@/app/w/[workspaceId]/connections/page";
 import Home from "@/app/w/[workspaceId]/page";
 import { SessionProvider } from "@/components/session";
-import { ago, known, progressLabel, rowsLabel, sizeLabel, tablesAndViews, testLabel } from "@/lib/connections";
+import { ago, known, nextStep, progressLabel, rowsLabel, sizeLabel, tablesAndViews, testLabel } from "@/lib/connections";
 
 const router = { replace: vi.fn(), push: vi.fn() };
 let params: Record<string, string> = {};
@@ -348,7 +348,9 @@ describe("one connection", () => {
     answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, latest_test: REFUSED });
     answers[`GET ${ONE}/tests`] = answer(200, { tests: [REFUSED] });
     const first = open(<ConnectionPage />);
-    expect(await screen.findByText("Sign-in refused")).toBeInTheDocument();
+    // Once in the test's result, and once in the steps across the top.
+    expect(await screen.findAllByText("Sign-in refused")).toHaveLength(2);
+    expect(within(screen.getByRole("list", { name: "On the way to tasks" })).getByText("Sign-in refused")).toBeInTheDocument();
     expect(screen.getByText(/password authentication failed for user "reader"/)).toBeInTheDocument();
     expect(screen.queryByText("Server version")).not.toBeInTheDocument();
     first.unmount();
@@ -406,6 +408,32 @@ describe("one connection", () => {
     const { container } = open(<ConnectionPage />);
     expect(await screen.findByRole("heading", { name: markup })).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+describe("a connection's next step", () => {
+  it("is testing until a test passed, then choosing tables, then building, then a run", () => {
+    expect(nextStep({ ...WAREHOUSE, latest_test: null })).toBe("test");
+    expect(nextStep({ ...WAREHOUSE, latest_test: REFUSED })).toBe("test");
+    expect(nextStep({ ...WAREHOUSE, latest_test: QUEUED })).toBe("test");
+    expect(nextStep(WAREHOUSE)).toBe("scope");
+    expect(nextStep({ ...WAREHOUSE, scope_tables: 3 })).toBe("build");
+    expect(nextStep({ ...WAREHOUSE, scope_tables: 3, graph: {} as never })).toBe("run");
+  });
+
+  it("is the page's one primary action, with the steps before it shown as done", async () => {
+    answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, scope_tables: 3 });
+    const { container } = open(<ConnectionPage />);
+    expect(await screen.findByRole("button", { name: "Build the graph" })).toHaveClass("primary");
+    expect(screen.getByRole("button", { name: "Test again" })).toHaveClass("secondary");
+    expect(container.querySelectorAll(".heading .primary")).toHaveLength(1);
+    const strip = screen.getByRole("list", { name: "On the way to tasks" });
+    expect(within(strip).getAllByRole("listitem").map((step) => step.className)).toEqual([
+      "strip-step done",
+      "strip-step done",
+      "strip-step current",
+      "strip-step todo",
+    ]);
   });
 });
 
@@ -704,6 +732,10 @@ describe("a connection's graph", () => {
     answers[`GET ${ONE}`] = answer(200, WITH_GRAPH);
     open(<ConnectionPage />);
     expect(await screen.findByText("1,710 from 22 columns")).toBeInTheDocument();
+    // The report is folded: the page leads with how the connection stands.
+    const folded = screen.getByText("1,710 from 22 columns").closest("details")!;
+    expect(folded).not.toHaveAttribute("open");
+    expect(folded.querySelector("summary")).toHaveTextContent("Details of this build");
     expect(screen.getByText(/4, of which 3 strong enough to make tasks from/)).toBeInTheDocument();
     expect(screen.getByText(/1 by name, 0 by values\. Their values are not in the graph\./)).toBeInTheDocument();
     expect(screen.getByText("0.5 s and 47 queries to the database")).toBeInTheDocument();

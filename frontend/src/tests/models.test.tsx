@@ -73,7 +73,8 @@ describe("a workspace's models", () => {
     expect(row("Author")).toHaveTextContent("Stay on this installation");
     const gateway = screen.getByRole("rowheader", { name: /Model gateway/ }).closest("tr")!;
     expect(gateway).toHaveTextContent("Leave this installation");
-    expect(gateway).toHaveTextContent("big, bigger");
+    const offered = within(gateway).getByRole("list", { name: "Models Model gateway offers" });
+    expect(within(offered).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["big", "bigger"]);
     expect(screen.getByLabelText("Keep everything on this installation")).not.toBeChecked();
     expect(screen.getByText(/the installation keeps where its providers are, and its key/)).toBeInTheDocument();
   });

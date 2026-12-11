@@ -4,6 +4,7 @@
 // An evaluation is of a frozen version of a task set, so one is started from
 // a version's page.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, type Evaluation } from "@/api/client";
@@ -39,7 +40,9 @@ export default function Evaluations() {
         </p>
       ) : null}
       {state.status === "ready" && state.value.length === 0 ? (
-        <p className="pending">No evaluation has been started in this workspace.</p>
+        <Empty action={{ href: `/w/${workspaceId}/tasks/sets`, label: "Go to task sets" }}>
+          No evaluation has been started in this workspace. One is started from a frozen version of a task set.
+        </Empty>
       ) : null}
       {state.status === "ready" && state.value.length > 0 ? (
         <>

@@ -90,19 +90,22 @@ export default function Tasks() {
         it.
       </p>
 
-      <div className="toolbar" role="group" aria-label="Which tasks to show">
-        {[...STANDINGS, { value: "", label: "All" }].map((s) => (
-          <button
-            key={s.value || "all"}
-            type="button"
-            className={standing === s.value ? "primary" : "secondary"}
-            aria-pressed={standing === s.value}
-            onClick={() => choose(s.value)}
-          >
-            {s.label}
-            {counts && s.value ? ` (${count(counts[s.value as "waiting" | "approved" | "rejected"])})` : ""}
-          </button>
-        ))}
+      <div className="toolbar">
+        {/* A filter is a choice among four, not an action: one control, the chosen part raised. */}
+        <div className="segmented" role="group" aria-label="Which tasks to show">
+          {[...STANDINGS, { value: "", label: "All" }].map((s) => (
+            <button
+              key={s.value || "all"}
+              type="button"
+              className="segment"
+              aria-pressed={standing === s.value}
+              onClick={() => choose(s.value)}
+            >
+              {s.label}
+              {counts && s.value ? ` (${count(counts[s.value as "waiting" | "approved" | "rejected"])})` : ""}
+            </button>
+          ))}
+        </div>
         {loaded && loaded.connections.length > 1 ? (
           <label className="field toolbar-filter">
             <span className="field-label">Connection</span>

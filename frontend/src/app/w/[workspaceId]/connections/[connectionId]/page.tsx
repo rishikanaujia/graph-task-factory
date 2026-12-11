@@ -17,7 +17,17 @@ import { TestResult } from "@/components/connections/TestResult";
 import { TestState } from "@/components/connections/TestState";
 import { Notice } from "@/components/Notice";
 import { useSession } from "@/components/session";
-import { ago, buildUnderWay, tablesAndViews, testState, typeLabel } from "@/lib/connections";
+import {
+  ago,
+  buildLabel,
+  buildUnderWay,
+  nextStep,
+  tablesAndViews,
+  testLabel,
+  testState,
+  typeLabel,
+  type NextStep,
+} from "@/lib/connections";
 import { usePolled } from "@/lib/usePolled";
 
 type Loaded = { connection: Connection; tests: ConnectionTest[]; builds: Build[] };
@@ -67,6 +77,22 @@ export default function ConnectionPage() {
   const latest = connection.latest_test;
   const testing = testState(latest) === "testing";
   const earlier = tests.filter((t) => t.id !== latest?.id);
+  const next = nextStep(connection);
+  const building = buildUnderWay(connection.latest_build);
+  const order: NextStep[] = ["test", "scope", "build", "run"];
+  // A step before the next one is done; the next one is where the person is; the rest wait.
+  const stage = (step: NextStep) =>
+    order.indexOf(step) < order.indexOf(next) ? "done" : step === next ? "current" : "todo";
+  const strip: { step: NextStep; title: string; said: string }[] = [
+    { step: "test", title: "Tested", said: testLabel(latest) },
+    {
+      step: "scope",
+      title: "Scope",
+      said: connection.scope_tables === 0 ? "Nothing chosen" : tablesAndViews(connection.scope_tables),
+    },
+    { step: "build", title: "Graph", said: buildLabel(connection.latest_build) },
+    { step: "run", title: "Runs", said: connection.graph ? "Ready to start" : "Needs a graph" },
+  ];
 
   async function act(what: () => Promise<unknown>, then: () => void) {
     setBusy(true);
@@ -94,20 +120,55 @@ export default function ConnectionPage() {
         <h1>{connection.name}</h1>
         {canChange ? (
           <div className="actions">
+            <Link href={`${base}/${connection.id}/edit`} className="secondary">
+              Change
+            </Link>
+            {/* Testing is the page's first action only while the connection is not known to answer. */}
             <button
               type="button"
-              className="primary"
+              className={next === "test" ? "primary" : "secondary"}
               disabled={busy || testing}
               onClick={() => void act(() => api.testConnection(workspaceId, connection.id), reload)}
             >
               {testing ? "Testing" : "Test again"}
             </button>
-            <Link href={`${base}/${connection.id}/edit`} className="secondary">
-              Change
-            </Link>
+            {next === "scope" ? (
+              <Link href={`${base}/${connection.id}/scope`} className="primary">
+                Choose tables
+              </Link>
+            ) : null}
+            {next === "build" ? (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || building}
+                onClick={() => void act(() => api.startBuild(workspaceId, connection.id), reload)}
+              >
+                {building ? "Building the graph" : "Build the graph"}
+              </button>
+            ) : null}
+            {next === "run" ? (
+              <Link href={`${base}/${connection.id}/runs/new`} className="primary">
+                Start a run
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </div>
+
+      <ol className="steps-strip" aria-label="On the way to tasks">
+        {strip.map((s, n) => (
+          <li key={s.step} className={`strip-step ${stage(s.step)}`} aria-current={s.step === next ? "step" : undefined}>
+            <span className="strip-number" aria-hidden="true">
+              {stage(s.step) === "done" ? "✓" : n + 1}
+            </span>
+            <span>
+              <span className="strip-title">{s.title}</span>
+              <span className="strip-said">{s.said}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
 
       <dl className="facts spaced">
         <div>
@@ -243,7 +304,7 @@ export default function ConnectionPage() {
               </div>
             </form>
           ) : (
-            <button type="button" className="secondary" onClick={() => setDeleting(true)}>
+            <button type="button" className="secondary destructive" onClick={() => setDeleting(true)}>
               Delete
             </button>
           )}

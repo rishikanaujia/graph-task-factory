@@ -136,7 +136,7 @@ function Form({ loaded, workspaceId, connectionId, canChange }: FormProps) {
   }
 
   return (
-    <main className="content">
+    <main className="content wide">
       <p className="small">
         <Link className="link" href={connection}>
           {name}
@@ -160,178 +160,224 @@ function Form({ loaded, workspaceId, connectionId, canChange }: FormProps) {
         </p>
       ) : null}
 
-      <form className="form wide-form" onSubmit={(event) => void start(event)} noValidate>
-        <label className="field field-short">
-          <span className="field-label">Tasks to propose</span>
-          <input
-            inputMode="numeric"
-            value={tasks}
-            onChange={(event) => setTasks(event.target.value)}
-            aria-describedby="tasks-hint"
-          />
-        </label>
-        <p className="field-hint" id="tasks-hint">
-          At most {count(readiness.max_tasks)} in one run. Not every proposal becomes an accepted task.
-        </p>
-
-        <fieldset className="field">
-          <legend className="field-label">Shapes</legend>
-          {SHAPES.map((shape) => (
-            <label className="check" key={shape.value}>
-              <input
-                type="checkbox"
-                checked={shapes.includes(shape.value)}
-                onChange={(event) =>
-                  setShapes((was) =>
-                    event.target.checked ? [...was, shape.value] : was.filter((s) => s !== shape.value),
-                  )
-                }
-              />
-              <span>
-                {shape.label}
-                <span className="muted">: {shape.about}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
-        <div className="field-row">
+      <form className="form run-form" onSubmit={(event) => void start(event)} noValidate>
+        <div className="run-fields">
           <label className="field field-short">
-            <span className="field-label">Most joins in a task</span>
-            <select value={maxJoins} onChange={(event) => setMaxJoins(event.target.value)}>
-              {["0", "1", "2", "3"].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
+            <span className="field-label">Tasks to propose</span>
+            <input
+              inputMode="numeric"
+              value={tasks}
+              onChange={(event) => setTasks(event.target.value)}
+              aria-describedby="tasks-hint"
+            />
           </label>
-          <label className="field field-short">
-            <span className="field-label">Repairs allowed</span>
-            <select value={repairs} onChange={(event) => setRepairs(event.target.value)} aria-describedby="repairs-hint">
-              {["0", "1", "2", "3"].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p className="field-hint" id="repairs-hint">
-          A task the checks refuse goes back to the author this many times, with the reason. A task the solvers
-          could not agree on is never sent back: rewording until they agree would fit the task to them.
-        </p>
-
-        <label className="field field-short">
-          <span className="field-label">Seed (optional)</span>
-          <input inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} aria-describedby="seed-hint" />
-        </label>
-        <p className="field-hint" id="seed-hint">
-          The same graph, choices and seed draw the same outlines. Left empty, one is chosen and recorded.
-        </p>
-
-        <section aria-labelledby="sent-title" className="result">
-          <h2 id="sent-title">What this run sends, and where</h2>
-          {graph ? (
-            <p>
-              The graph (snapshot {graph.snapshot ?? "unknown"}) has {count(graph.tables)} tables and views,{" "}
-              {count(graph.columns)} columns and {count(graph.values)} stored values that a model can be shown.
-            </p>
-          ) : (
-            <p className="muted">There is no graph, so nothing can be sent.</p>
-          )}
-          {readiness.roles.length > 0 ? (
-            <table className="table compact sent">
-              <thead>
-                <tr>
-                  <th scope="col">Role</th>
-                  <th scope="col">Model</th>
-                  <th scope="col">Its prompts</th>
-                  <th scope="col">What it is sent</th>
-                </tr>
-              </thead>
-              <tbody>
-                {roles.map((r) => (
-                  <tr key={r.role}>
-                    <th scope="row">{roleLabel(r.role)}</th>
-                    <td>
-                      {canChange && readiness.can_start && choosable.length > 0 ? (
-                        <select
-                          aria-label={`Model for the ${r.role}, for this run`}
-                          value={own[r.role] ?? ""}
-                          onChange={(event) => setOwn((was) => ({ ...was, [r.role]: event.target.value }))}
-                        >
-                          <option value="">{asItStands(readiness.roles.find((w) => w.role === r.role))}</option>
-                          {choosable.map((o) => (
-                            <optgroup key={o.provider} label={o.local ? "Local model server" : "Model gateway"}>
-                              {o.models.map((model) => (
-                                <option key={model} value={modelKey(o.provider, model)}>
-                                  {model}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
-                      ) : (
-                        <>
-                          {r.model || "None set"}
-                          <span className="muted small cell-sub">{r.provider}</span>
-                        </>
-                      )}
-                    </td>
-                    <td>{whereItGoes(r)}</td>
-                    <td>{ROLE_RECEIVES[r.role] ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">Which models a run would use is not known: no runner has reported them.</p>
-          )}
-          {canChange && readiness.can_start && choosable.length > 0 ? (
-            <p className="muted small">
-              A model chosen here is for this run only. An owner sets the workspace&apos;s own in Settings, Models{readiness.local_only ? "; this workspace keeps everything on this installation, so only local models are offered" : ""}.
-            </p>
-          ) : null}
-          {roles.some((r) => r.local === false) ? (
-            <p className="warning" role="note">
-              At least one role&apos;s prompts leave this installation: table and column names and stored values
-              from this database are sent to the model gateway.
-            </p>
-          ) : null}
-          <ul className="sent-never">
-            <li>
-              <strong>Never sent:</strong> the values of columns marked as personal data or excluded
-              {graph ? ` (${count(graph.personal_columns)} marked in this graph)` : ""}. They are not in the graph.
-            </li>
-            <li>
-              {readiness.names_kept
-                ? "The names of columns marked as personal data are kept from every model too, and no task joins on one."
-                : "The names of columns marked as personal data are sent, so that a join on one can be written. An owner can change that in the workspace's settings."}
-            </li>
-            <li>
-              <strong>Never sent:</strong> rows of results. Each task&apos;s SQL is run on the database with read-only
-              queries, and what it returns stays on this installation.
-            </li>
-          </ul>
-        </section>
-
-        {problem ? (
-          <p role="alert" className="problem">
-            {problem}
+          <p className="field-hint" id="tasks-hint">
+            At most {count(readiness.max_tasks)} in one run. Not every proposal becomes an accepted task.
           </p>
-        ) : null}
 
-        {!readiness.can_start ? (
-          <p className="muted small">A run cannot start now, for the reason at the top of this page.</p>
-        ) : canChange ? (
-          <div className="actions">
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Starting" : "Start run"}
-            </button>
-            <Link href={connection} className="secondary">
-              Cancel
-            </Link>
+          <fieldset className="field">
+            <legend className="field-label">Shapes</legend>
+            {SHAPES.map((shape) => (
+              <label className="check" key={shape.value}>
+                <input
+                  type="checkbox"
+                  checked={shapes.includes(shape.value)}
+                  onChange={(event) =>
+                    setShapes((was) =>
+                      event.target.checked ? [...was, shape.value] : was.filter((s) => s !== shape.value),
+                    )
+                  }
+                />
+                <span>
+                  {shape.label}
+                  <span className="muted">: {shape.about}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="field-row">
+            <label className="field field-short">
+              <span className="field-label">Most joins in a task</span>
+              <select value={maxJoins} onChange={(event) => setMaxJoins(event.target.value)}>
+                {["0", "1", "2", "3"].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field field-short">
+              <span className="field-label">Repairs allowed</span>
+              <select value={repairs} onChange={(event) => setRepairs(event.target.value)} aria-describedby="repairs-hint">
+                {["0", "1", "2", "3"].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
           </div>
-        ) : (
-          <p className="pending">An editor or an owner of this workspace can start a run.</p>
-        )}
+          <p className="field-hint" id="repairs-hint">
+            A task the checks refuse goes back to the author this many times, with the reason. A task the solvers
+            could not agree on is never sent back: rewording until they agree would fit the task to them.
+          </p>
+
+          <label className="field field-short">
+            <span className="field-label">Seed (optional)</span>
+            <input inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} aria-describedby="seed-hint" />
+          </label>
+          <p className="field-hint" id="seed-hint">
+            The same graph, choices and seed draw the same outlines. Left empty, one is chosen and recorded.
+          </p>
+
+          <section aria-labelledby="sent-title" className="result">
+            <h2 id="sent-title">What this run sends, and where</h2>
+            {graph ? (
+              <p>
+                The graph (snapshot {graph.snapshot ?? "unknown"}) has {count(graph.tables)} tables and views,{" "}
+                {count(graph.columns)} columns and {count(graph.values)} stored values that a model can be shown.
+              </p>
+            ) : (
+              <p className="muted">There is no graph, so nothing can be sent.</p>
+            )}
+            {readiness.roles.length > 0 ? (
+              <table className="table compact sent">
+                <thead>
+                  <tr>
+                    <th scope="col">Role</th>
+                    <th scope="col">Model</th>
+                    <th scope="col">Its prompts</th>
+                    <th scope="col">What it is sent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roles.map((r) => (
+                    <tr key={r.role}>
+                      <th scope="row">{roleLabel(r.role)}</th>
+                      <td>
+                        {canChange && readiness.can_start && choosable.length > 0 ? (
+                          <select
+                            aria-label={`Model for the ${r.role}, for this run`}
+                            value={own[r.role] ?? ""}
+                            onChange={(event) => setOwn((was) => ({ ...was, [r.role]: event.target.value }))}
+                          >
+                            <option value="">{asItStands(readiness.roles.find((w) => w.role === r.role))}</option>
+                            {choosable.map((o) => (
+                              <optgroup key={o.provider} label={o.local ? "Local model server" : "Model gateway"}>
+                                {o.models.map((model) => (
+                                  <option key={model} value={modelKey(o.provider, model)}>
+                                    {model}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        ) : (
+                          <>
+                            {r.model || "None set"}
+                            <span className="muted small cell-sub">{r.provider}</span>
+                          </>
+                        )}
+                      </td>
+                      <td>{whereItGoes(r)}</td>
+                      <td>{ROLE_RECEIVES[r.role] ?? ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="muted">Which models a run would use is not known: no runner has reported them.</p>
+            )}
+            {canChange && readiness.can_start && choosable.length > 0 ? (
+              <p className="muted small">
+                A model chosen here is for this run only. An owner sets the workspace&apos;s own in Settings, Models{readiness.local_only ? "; this workspace keeps everything on this installation, so only local models are offered" : ""}.
+              </p>
+            ) : null}
+            {roles.some((r) => r.local === false) ? (
+              <p className="warning" role="note">
+                At least one role&apos;s prompts leave this installation: table and column names and stored values
+                from this database are sent to the model gateway.
+              </p>
+            ) : null}
+            <ul className="sent-never">
+              <li>
+                <strong>Never sent:</strong> the values of columns marked as personal data or excluded
+                {graph ? ` (${count(graph.personal_columns)} marked in this graph)` : ""}. They are not in the graph.
+              </li>
+              <li>
+                {readiness.names_kept
+                  ? "The names of columns marked as personal data are kept from every model too, and no task joins on one."
+                  : "The names of columns marked as personal data are sent, so that a join on one can be written. An owner can change that in the workspace's settings."}
+              </li>
+              <li>
+                <strong>Never sent:</strong> rows of results. Each task&apos;s SQL is run on the database with read-only
+                queries, and what it returns stays on this installation.
+              </li>
+            </ul>
+          </section>
+
+        </div>
+        {/* What is asked for, said in one place that stays in view, with the button that sends it. */}
+        <aside className="run-summary" aria-labelledby="summary-title">
+          <h2 id="summary-title">This run</h2>
+          <dl className="summary-list">
+            <div>
+              <dt>Tasks to propose</dt>
+              <dd>{Number.isInteger(wanted) && wanted > 0 ? count(wanted) : "Not given"}</dd>
+            </div>
+            <div>
+              <dt>Shapes</dt>
+              <dd>
+                {shapes.length === 0
+                  ? "None chosen"
+                  : SHAPES.filter((s) => shapes.includes(s.value))
+                      .map((s) => s.label)
+                      .join(", ")}
+              </dd>
+            </div>
+            <div>
+              <dt>Joins</dt>
+              <dd>At most {maxJoins}</dd>
+            </div>
+            <div>
+              <dt>Repairs</dt>
+              <dd>{repairs}</dd>
+            </div>
+            <div>
+              <dt>Seed</dt>
+              <dd>{seedGiven ? seed.trim() : "Chosen when it starts"}</dd>
+            </div>
+            <div>
+              <dt>Prompts</dt>
+              <dd>
+                {roles.length === 0
+                  ? "Not known"
+                  : roles.some((r) => r.local === false)
+                    ? "Some leave this installation"
+                    : roles.every((r) => r.local === true)
+                      ? "All stay on this installation"
+                      : "Not known for every role"}
+              </dd>
+            </div>
+          </dl>
+          {problem ? (
+            <p role="alert" className="problem">
+              {problem}
+            </p>
+          ) : null}
+
+          {!readiness.can_start ? (
+            <p className="muted small">A run cannot start now, for the reason at the top of this page.</p>
+          ) : canChange ? (
+            <div className="actions">
+              <button type="submit" className="primary" disabled={busy}>
+                {busy ? "Starting" : "Start run"}
+              </button>
+              <Link href={connection} className="secondary">
+                Cancel
+              </Link>
+            </div>
+          ) : (
+            <p className="pending">An editor or an owner of this workspace can start a run.</p>
+          )}
+        </aside>
       </form>
     </main>
   );

@@ -2,7 +2,7 @@
 // test can end, and how long ago something happened. The API's own sentence is
 // always shown beside these; they are the short labels.
 
-import type { Build, ConnectionTest } from "@/api/client";
+import type { Build, Connection, ConnectionTest } from "@/api/client";
 
 export const DATABASE_TYPES = [
   { value: "postgresql", label: "PostgreSQL", port: 5432 },
@@ -138,4 +138,14 @@ export function sizeLabel(bytes: number): string {
   if (bytes < 1024) return `${count(bytes)} bytes`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What a connection needs next on the way to tasks, read from its own record and nothing else. */
+export type NextStep = "test" | "scope" | "build" | "run";
+
+export function nextStep(connection: Pick<Connection, "latest_test" | "scope_tables" | "graph">): NextStep {
+  if (testState(connection.latest_test) !== "ok") return "test";
+  if (connection.scope_tables === 0) return "scope";
+  if (!connection.graph) return "build";
+  return "run";
 }

@@ -3,6 +3,7 @@
 // The Graph section of the frame: each connection of the workspace with its
 // graph, or the way to build one. A graph belongs to a connection.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, type Connection } from "@/api/client";
@@ -32,12 +33,9 @@ export default function Graphs() {
         </p>
       ) : null}
       {state.status === "ready" && state.value.length === 0 ? (
-        <p className="pending">
-          There is no connection yet, so there is no graph.{" "}
-          <Link className="link" href={connections}>
-            Connections
-          </Link>
-        </p>
+        <Empty action={{ href: connections, label: "Go to connections" }}>
+          There is no connection yet, so there is no graph.
+        </Empty>
       ) : null}
       {state.status === "ready" && state.value.length > 0 ? (
         <table className="table">

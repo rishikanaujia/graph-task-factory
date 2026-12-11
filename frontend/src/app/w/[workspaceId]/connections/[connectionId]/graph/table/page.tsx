@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api, type GraphColumn, type GraphTable } from "@/api/client";
-import { BuildNote, GraphPage, Trail, useDeciding, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useDeciding, useGraphBase } from "@/components/graph/GraphPage";
 import { JoinsTable } from "@/components/graph/JoinsTable";
 import { count } from "@/lib/connections";
 import { columnDecision, columnValues, graphPath, nullShare } from "@/lib/graph";
@@ -28,7 +28,7 @@ function ColumnDeciding({
     return (
       <button
         type="button"
-        className="link"
+        className="secondary small"
         disabled={busy}
         aria-label={`Withdraw the decision about ${column.name}`}
         onClick={() => onDecide(null)}
@@ -43,7 +43,7 @@ function ColumnDeciding({
     <span className="actions tight">
       <button
         type="button"
-        className="link"
+        className="secondary small destructive"
         disabled={busy}
         aria-label={`Exclude ${column.name}`}
         onClick={() => onDecide("excluded")}
@@ -53,7 +53,7 @@ function ColumnDeciding({
       {marked ? (
         <button
           type="button"
-          className="link"
+          className="secondary small"
           disabled={busy}
           aria-label={`Say ${column.name} is not personal data`}
           onClick={() => onDecide("included")}
@@ -63,7 +63,7 @@ function ColumnDeciding({
       ) : (
         <button
           type="button"
-          className="link"
+          className="secondary small"
           disabled={busy}
           aria-label={`Mark ${column.name} as personal data`}
           onClick={() => onDecide("marked")}
@@ -93,6 +93,7 @@ function Table({ loaded, reload }: { loaded: GraphTable; reload: () => void }) {
         ]}
       />
       <h1>{table.name}</h1>
+      <GraphTabs current="tables" />
       <p className="lead">
         {table.is_view ? "A view" : "A table"} of {count(table.columns.length)}{" "}
         {table.columns.length === 1 ? "column" : "columns"}

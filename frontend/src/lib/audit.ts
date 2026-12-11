@@ -77,11 +77,16 @@ export function kindLabel(kind: string): string {
 function text(value: unknown): string {
   if (value === null || value === undefined) return "none";
   if (typeof value === "boolean") return value ? "yes" : "no";
-  // A list of plain things reads as a list; anything deeper is shown as it was kept.
-  if (Array.isArray(value) && value.every((item) => typeof item !== "object" || item === null)) {
-    return value.length > 0 ? value.map(text).join(", ") : "none";
+  // A list reads as a list, and an object as its pairs, in the order they were kept: read, not parsed.
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "none";
+    const deep = value.some((item) => typeof item === "object" && item !== null);
+    return value.map(text).join(deep ? "; " : ", ");
   }
-  if (typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "object") {
+    const pairs = Object.entries(value as Record<string, unknown>);
+    return pairs.length > 0 ? pairs.map(([name, inner]) => `${name.replaceAll("_", " ")} ${text(inner)}`).join(" · ") : "none";
+  }
   return String(value);
 }
 

@@ -362,7 +362,7 @@ export default function TaskSetPage() {
           <p>The list is deleted; its tasks are untouched. A set that has been frozen is kept, with its versions.</p>
           <button
             type="button"
-            className="secondary"
+            className="secondary destructive"
             disabled={busy}
             onClick={() =>
               void act(

@@ -86,11 +86,11 @@ describe("what the audit log says", () => {
   });
 
   it("shows what was recorded as pairs, and a moment in UTC", () => {
-    const recorded = { note_characters: 0, account_made: false, asked: { count: 3 }, by: null, changed: ["a", "b"], none: [] };
+    const recorded = { note_characters: 0, account_made: false, asked: { count: 3, max_joins: 2, shapes: ["filter", "join"] }, by: null, changed: ["a", "b"], none: [] };
     expect(detailPairs(recorded)).toEqual([
       { name: "note characters", value: "0" },
       { name: "account made", value: "no" },
-      { name: "asked", value: '{"count":3}' },
+      { name: "asked", value: "count 3 · max joins 2 · shapes filter, join" },
       { name: "by", value: "none" },
       { name: "changed", value: "a, b" },
       { name: "none", value: "none" },

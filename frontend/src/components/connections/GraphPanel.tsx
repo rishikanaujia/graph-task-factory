@@ -137,7 +137,15 @@ export function GraphPanel({ workspaceId, connection, builds, canChange, reload 
             </Link>{" "}
             to see its tables, values and joins.
           </p>
-          {graph.report ? <BuildReportView report={graph.report} /> : null}
+          {/* The full report is for someone who wants it; the page leads with how the connection stands. */}
+          {graph.report ? (
+            <details className="task">
+              <summary>Details of this build</summary>
+              <div className="task-body">
+                <BuildReportView report={graph.report} />
+              </div>
+            </details>
+          ) : null}
         </div>
       ) : !underWay ? (
         <p className="pending">

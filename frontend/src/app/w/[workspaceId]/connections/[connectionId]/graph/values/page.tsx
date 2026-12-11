@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { api } from "@/api/client";
-import { BuildNote, GraphPage, Trail, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useGraphBase } from "@/components/graph/GraphPage";
 import { count } from "@/lib/connections";
 import { graphPath } from "@/lib/graph";
 
@@ -42,6 +42,7 @@ function ValuesPage() {
             <h1>
               {page.table}.{page.column}
             </h1>
+            <GraphTabs current="tables" />
             <p className="lead">
               {page.total === 0
                 ? "No value of this column is in the graph."

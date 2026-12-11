@@ -3,6 +3,7 @@
 // The workspace's connections, each with how its latest test stands. Asked
 // about again while any test is under way.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, type Connection } from "@/api/client";
@@ -42,12 +43,12 @@ export default function Connections() {
         </p>
       ) : null}
       {state.status === "ready" && state.value.length === 0 ? (
-        <p className="pending">
+        <Empty action={canChange ? { href: `/w/${workspaceId}/connections/new`, label: "Add a connection" } : undefined}>
           No database is connected yet.{" "}
           {canChange
             ? "Add one with its address and an account that can only read."
             : "An editor or an owner of this workspace can add one."}
-        </p>
+        </Empty>
       ) : null}
       {state.status === "ready" && state.value.length > 0 ? (
         <table className="table">

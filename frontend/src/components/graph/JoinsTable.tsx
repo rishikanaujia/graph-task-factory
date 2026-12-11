@@ -16,7 +16,7 @@ function Decision({ join, busy, onDecide }: { join: GraphJoin; busy: boolean; on
     return (
       <button
         type="button"
-        className="link"
+        className="secondary small"
         disabled={busy}
         aria-label={`Withdraw the decision about ${between}`}
         onClick={() => onDecide(join, null)}
@@ -31,7 +31,7 @@ function Decision({ join, busy, onDecide }: { join: GraphJoin; busy: boolean; on
       {join.origin === "declared" ? null : (
         <button
           type="button"
-          className="link"
+          className="secondary small"
           disabled={busy}
           aria-label={`Confirm the join between ${between}`}
           onClick={() => onDecide(join, "confirmed")}
@@ -41,7 +41,7 @@ function Decision({ join, busy, onDecide }: { join: GraphJoin; busy: boolean; on
       )}
       <button
         type="button"
-        className="link"
+        className="secondary small destructive"
         disabled={busy}
         aria-label={`Reject the join between ${between}`}
         onClick={() => onDecide(join, "rejected")}

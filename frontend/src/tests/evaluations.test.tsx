@@ -176,7 +176,8 @@ describe("the evaluations of a workspace", () => {
   it("says so when there is none, and how one is started", async () => {
     answers[`GET ${ALL}`] = answer(200, { evaluations: [] });
     open(<Evaluations />);
-    expect(await screen.findByText("No evaluation has been started in this workspace.")).toBeInTheDocument();
+    expect(await screen.findByText(/^No evaluation has been started in this workspace\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to task sets" })).toHaveAttribute("href", "/w/w-1/tasks/sets");
     expect(screen.getByText(/open a version of a task set and choose/)).toBeInTheDocument();
   });
 });

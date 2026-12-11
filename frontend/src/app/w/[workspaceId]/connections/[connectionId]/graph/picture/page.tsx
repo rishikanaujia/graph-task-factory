@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api, type GraphJoins, type GraphTables } from "@/api/client";
-import { BuildNote, GraphPage, Trail, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useGraphBase } from "@/components/graph/GraphPage";
 import { count } from "@/lib/connections";
 import { graphPath } from "@/lib/graph";
 import { layout, type Line, MOST_TABLES_DRAWN, NAMED_UP_TO, namePlaces, picture, rowsText } from "@/lib/graphPicture";
@@ -61,6 +61,7 @@ function Drawing({ loaded }: { loaded: Loaded }) {
         ]}
       />
       <h1>Picture of the graph</h1>
+      <GraphTabs current="picture" />
       <p className="lead">
         Each table is a box and each join an arrow, drawn by whether it is used to make tasks. Open a box for its
         table; the evidence for each join, and the decisions on it, are on{" "}

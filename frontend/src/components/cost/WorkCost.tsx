@@ -24,7 +24,8 @@ export function WorkCost({ cost, what, heading = true }: Props) {
               </span>
             ) : null}
           </p>
-          <table className="table compact">
+          {/* On a page of its own the table is a card; inside another card it is plain. */}
+          <table className={heading ? "table" : "table compact"}>
             <thead>
               <tr>
                 <th scope="col">Model</th>

@@ -214,7 +214,7 @@ export default function EditTaskPage() {
       {edit ? <Followed edit={edit} form={form} task={task} /> : null}
       {edit && edit.status === "queued" && canChange ? (
         <div className="actions">
-          <button type="button" className="secondary" disabled={busy} onClick={() => void withdraw(edit)}>
+          <button type="button" className="secondary destructive" disabled={busy} onClick={() => void withdraw(edit)}>
             Withdraw this edit
           </button>
         </div>
@@ -310,6 +310,9 @@ export default function EditTaskPage() {
                 Back to the task
               </Link>
             </div>
+          ) : null}
+          {canChange && !same && empty && form.can_submit && !underWay ? (
+            <p className="why-not">A title, a question and the SQL are each needed before the edit can be checked.</p>
           ) : null}
           {canChange && same && form.can_submit && !underWay ? (
             <p className="muted small">Nothing is changed yet: this is the task as it stands.</p>

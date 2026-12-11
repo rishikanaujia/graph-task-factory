@@ -7,12 +7,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
-import { ApiError, type GraphBuild } from "@/api/client";
+import { useEffect, useState } from "react";
+import { api, ApiError, type GraphBuild } from "@/api/client";
 import { useSession } from "@/components/session";
 import { Notice } from "@/components/Notice";
 import { ago, tablesAndViews } from "@/lib/connections";
-import { waitingSentence } from "@/lib/graph";
+import { graphPath, waitingSentence } from "@/lib/graph";
 import { usePolled } from "@/lib/usePolled";
 
 export function useGraphBase(): {
@@ -85,18 +85,68 @@ export function BuildNote({ build }: { build: GraphBuild }) {
   );
 }
 
+/**
+ * The connection's name, for the trail. Until it is read, or if it cannot be, the trail says
+ * "Connection": a name is never guessed.
+ */
+function useConnectionName(workspaceId: string, connectionId: string | undefined): string | null {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!connectionId) return;
+    let current = true;
+    api.connection(workspaceId, connectionId).then(
+      (found) => current && setName(found.name),
+      () => current && setName(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [workspaceId, connectionId]);
+  return name;
+}
+
+/** The way back: the connection, named, and the graph. A step whose label is "Connection" is given its name. */
 export function Trail({ steps }: { steps: { label: string; href: string }[] }) {
+  const { workspaceId, connectionId, connection } = useGraphBase();
+  const name = useConnectionName(workspaceId, steps.some((s) => s.href === connection) ? connectionId : undefined);
   return (
     <p className="small trail">
       {steps.map((step, i) => (
         <span key={step.href}>
           {i > 0 ? " / " : ""}
           <Link className="link" href={step.href}>
-            {step.label}
+            {step.href === connection && step.label === "Connection" && name ? name : step.label}
           </Link>
         </span>
       ))}
     </p>
+  );
+}
+
+export type GraphTab = "tables" | "joins" | "picture" | "search";
+
+/** A graph's own pages, as tabs under its title: the same four on each of them. */
+export function GraphTabs({ current }: { current: GraphTab }) {
+  const { base } = useGraphBase();
+  const tabs: { id: GraphTab; label: string; href: string }[] = [
+    { id: "tables", label: "Tables", href: base },
+    { id: "joins", label: "Joins", href: graphPath(base, "joins") },
+    { id: "picture", label: "Picture", href: graphPath(base, "picture") },
+    { id: "search", label: "Find a value", href: graphPath(base, "search") },
+  ];
+  return (
+    <nav className="subnav" aria-label="The graph">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.id}
+          href={tab.href}
+          className={`subnav-link${tab.id === current ? " current" : ""}`}
+          aria-current={tab.id === current ? "page" : undefined}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

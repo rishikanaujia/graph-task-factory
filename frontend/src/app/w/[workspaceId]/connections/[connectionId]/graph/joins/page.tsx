@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { api, type GraphJoins, type GraphTables } from "@/api/client";
 import { ColumnPicker, type Picked } from "@/components/graph/ColumnPicker";
-import { BuildNote, GraphPage, Trail, useDeciding, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useDeciding, useGraphBase } from "@/components/graph/GraphPage";
 import { JoinsTable } from "@/components/graph/JoinsTable";
 import { count } from "@/lib/connections";
 
@@ -33,6 +33,7 @@ function Joins({ loaded, reload }: { loaded: Loaded; reload: () => void }) {
         ]}
       />
       <h1>Joins</h1>
+      <GraphTabs current="joins" />
       <p className="lead">
         {count(joins.length)} {joins.length === 1 ? "join" : "joins"}, of which {count(used)}{" "}
         {used === 1 ? "is" : "are"} used to make tasks: those the database declares, and those found with strong
@@ -98,6 +99,7 @@ function Joins({ loaded, reload }: { loaded: Loaded; reload: () => void }) {
             <button type="submit" className="primary" disabled={busy || !ready}>
               Add join
             </button>
+            {ready ? null : <span className="why-not">Choose a table and a column on both sides.</span>}
           </div>
         </form>
       ) : null}

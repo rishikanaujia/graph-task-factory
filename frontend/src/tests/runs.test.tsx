@@ -376,7 +376,15 @@ describe("a run", () => {
     expect(await screen.findByText("Working on task 3 of 3.")).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
     expect(screen.getByText(/3 tasks; Filter, Join; at most 2 joins; 2 repairs/)).toBeInTheDocument();
-    expect(screen.getByText("Author: qwen3:8b (ollama)")).toBeInTheDocument();
+    const author = screen.getByRole("rowheader", { name: "Author" }).closest("tr")!;
+    expect(within(author).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["qwen3:8b", "ollama"]);
+    // The outcomes as figures; a count of nothing is left out, as in the sentence.
+    const outcome = screen.getByLabelText("What became of its tasks");
+    expect([...outcome.querySelectorAll(".tile")].map((tile) => tile.textContent)).toEqual([
+      "Accepted1",
+      "Rejected by the checks1",
+      "Not decided yet1",
+    ]);
     expect(screen.getByRole("progressbar", { name: "Tasks decided" })).toHaveAttribute("value", "2");
     expect(screen.getByText("No model has been asked for this run yet, so nothing is counted.")).toBeInTheDocument();
     expect(screen.getByText(/6 outlines drawn from the graph, 1 more dropped as repeats; 3 proposed as tasks/)).toBeInTheDocument();
@@ -504,7 +512,7 @@ describe("a run", () => {
     answers[`GET ${RUNS}/r-1`] = answer(200, { ...DETAIL, status: "queued", stage: "proposing", found: null, counts: NONE, models: [], tasks: [] });
     open(<RunPage />);
     expect(await screen.findByText("Waiting for the runner to take it.")).toBeInTheDocument();
-    expect(screen.getByText("Not recorded until a runner takes the run")).toBeInTheDocument();
+    expect(screen.getByText("Not recorded until a runner takes the run.")).toBeInTheDocument();
     expect(screen.getByText("There are none until proposing is done.")).toBeInTheDocument();
   });
 });

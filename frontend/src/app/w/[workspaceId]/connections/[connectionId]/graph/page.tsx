@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { BuildNote, GraphPage, Trail, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useGraphBase } from "@/components/graph/GraphPage";
 import { count } from "@/lib/connections";
 import { graphPath } from "@/lib/graph";
 
@@ -22,6 +22,7 @@ export default function GraphTables() {
         <main className="content">
           <Trail steps={[{ label: "Connection", href: connection }]} />
           <h1>Graph</h1>
+          <GraphTabs current="tables" />
           <p className="lead">
             What the product knows about this database: its tables and views, the values it has indexed, and how
             the tables join.
@@ -49,12 +50,6 @@ export default function GraphTables() {
             <button type="submit" className="secondary">
               Find
             </button>
-            <Link className="secondary" href={graphPath(base, "joins")}>
-              All joins
-            </Link>
-            <Link className="secondary" href={graphPath(base, "picture")}>
-              Picture
-            </Link>
           </form>
 
           <table className="table">

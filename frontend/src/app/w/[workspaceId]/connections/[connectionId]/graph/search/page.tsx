@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api, type ValueHome } from "@/api/client";
-import { BuildNote, GraphPage, Trail, useGraphBase } from "@/components/graph/GraphPage";
+import { BuildNote, GraphPage, GraphTabs, Trail, useGraphBase } from "@/components/graph/GraphPage";
 import { count } from "@/lib/connections";
 import { graphPath } from "@/lib/graph";
 
@@ -56,6 +56,7 @@ function SearchPage() {
         ]}
       />
       <h1>Find a value</h1>
+      <GraphTabs current="search" />
       <form
         className="toolbar"
         role="search"

@@ -280,253 +280,269 @@ export default function TaskPage() {
         </div>
       ) : null}
 
-      <section className="result spaced" aria-labelledby="review-title">
-        <h2 id="review-title">Review</h2>
-        <p className="result-head">
-          <TaskStanding standing={task.standing} />
-          {latest ? (
-            <span className="muted small">
-              by {latest.reviewed_by ?? "someone since removed"}, {ago(latest.reviewed_at)}
-            </span>
-          ) : null}
-        </p>
-        {latest && latest.decision === "rejected" ? (
-          <p className="result-detail">
-            {reasonLabel(latest.reason)}
-            {latest.note ? `: ${latest.note}` : "."}
-          </p>
-        ) : null}
-        <p className="muted small">
-          The checks accepted this task: every one passed, the last being that solver runs given only the question
-          returned the reference result. That is evidence that the question can be answered and read one way, not
-          proof that the SQL is right. Review is your judgement of it, and changes nothing about the checks.
-        </p>
-        {problem ? (
-          <p role="alert" className="problem">
-            {problem}
-          </p>
-        ) : null}
-        {canChange && !rejecting ? (
-          <div className="actions">
-            <button type="button" className="primary" disabled={busy || task.standing === "approved"} onClick={() => decide("approved")}>
-              Approve
-            </button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => setRejecting(true)}>
-              Reject
-            </button>
-          </div>
-        ) : null}
-        {canChange && rejecting ? (
-          <form
-            className="form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              decide("rejected");
-            }}
-          >
-            <fieldset className="field">
-              <legend className="field-label">Why is it rejected?</legend>
-              {task.rejection_reasons.map((value) => (
-                <label className="check" key={value}>
-                  <input type="radio" name="reason" checked={reason === value} onChange={() => setReason(value)} />
-                  <span>{reasonLabel(value)}</span>
-                </label>
-              ))}
-            </fieldset>
-            <label className="field">
-              <span className="field-label">{reason === "other" ? "What is the reason?" : "A note (optional)"}</span>
-              <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
-            </label>
-            <div className="actions">
-              <button type="submit" className="danger" disabled={busy || !reason || (reason === "other" && !note.trim())}>
-                Reject task
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setRejecting(false);
-                  setProblem("");
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : null}
-        {!canChange ? <p className="muted small">An editor or an owner of this workspace can review it.</p> : null}
-      </section>
-
-      <TaskData workspaceId={workspaceId} task={task} canChange={canChange} onChanged={reload} />
-
-      <h2>Task sets</h2>
-      {task.sets.length > 0 ? (
-        <p>
-          In{" "}
-          {task.sets.map((set, n) => (
-            <span key={set.id}>
-              {n > 0 ? ", " : ""}
-              <Link className="link" href={`/w/${workspaceId}/tasks/sets/${set.id}`}>
-                {set.name}
-              </Link>
-            </span>
-          ))}
-          .
-        </p>
-      ) : (
-        <p className="muted">In no task set.</p>
-      )}
-      {canChange && task.standing === "approved" ? (
-        <AddToSet
-          workspaceId={workspaceId}
-          connectionId={task.connection_id}
-          taskIds={[task.id]}
-          alreadyIn={task.sets.map((s) => s.id)}
-          onAdded={reload}
-        />
-      ) : null}
-      {canChange && task.standing !== "approved" ? (
-        <p className="muted small">Only an approved task is gathered into a set.</p>
-      ) : null}
-
-      {found ? (
-        <>
-          <h2>Question</h2>
-          <p className="question">{found.question}</p>
-
-          <h2>Reference SQL</h2>
-          <pre className="sql">{found.sql}</pre>
-          <p className="muted small">Written for {found.dialect}. One read-only statement.</p>
-
-          <h2>Expected result</h2>
-          <p className="muted small">
-            What the reference SQL returned when the task was validated. It was produced by running the SQL, never
-            stated by a model.
-          </p>
-          <ResultTable found={found} />
-
-          <h2>The part of the graph it uses</h2>
-          <GraphPart task={task} found={found} graphBase={`${connection}/graph`} />
-
-          <h2>What makes it hard</h2>
-          <dl className="facts">
-            {Object.entries(found.facets).map(([name, value]) => (
-              <div key={name}>
-                <dt>{facetLabel(name)}</dt>
-                <dd>{facetValue(value)}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <h2>Checks</h2>
-          <ul className="checks">
-            {found.checks.map((check) => (
-              <li key={check.name} className={check.passed ? "check-passed" : "check-failed"}>
-                <strong>
-                  {check.passed ? "Passed" : "Failed"}: {checkLabel(check.name)}
-                </strong>{" "}
-                {check.detail}
-              </li>
-            ))}
-          </ul>
-          {found.solver_runs.length > 0 ? (
-            <details className="task">
-              <summary>What each solver run wrote, given only the question</summary>
-              <ul className="checks task-body">
-                {found.solver_runs.map((run, n) => (
-                  <li key={n}>
-                    <strong>
-                      Run {run.run ?? n + 1}: {run.outcome}
-                    </strong>
-                    {run.sql ? <pre className="sql">{run.sql}</pre> : null}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-          {found.advisory.length > 0 ? (
+      <div className="task-layout">
+        <div className="task-main">
+          {found ? (
             <>
-              <p className="field-label spaced">Notes that decided nothing</p>
-              <ul className="checks">
-                {found.advisory.map((check) => (
-                  <li key={check.name}>
-                    <strong>{checkLabel(check.name)}:</strong> {check.detail}
+              <h2 className="first">Question</h2>
+              <p className="question">{found.question}</p>
+
+              <h2>Reference SQL</h2>
+              <pre className="sql">{found.sql}</pre>
+              <p className="muted small">Written for {found.dialect}. One read-only statement.</p>
+
+              <h2>Expected result</h2>
+              <p className="muted small">
+                What the reference SQL returned when the task was validated. It was produced by running the SQL, never
+                stated by a model.
+              </p>
+              <ResultTable found={found} />
+
+              <h2>The part of the graph it uses</h2>
+              <GraphPart task={task} found={found} graphBase={`${connection}/graph`} />
+
+              <h2>What makes it hard</h2>
+              <dl className="facts">
+                {Object.entries(found.facets).map(([name, value]) => (
+                  <div key={name}>
+                    <dt>{facetLabel(name)}</dt>
+                    <dd>{facetValue(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <h2>Checks</h2>
+              <ul className="check-marks" aria-label="Each check at a glance">
+                {found.checks.map((check) => (
+                  <li key={check.name} className={check.passed ? "check-passed" : "check-failed"}>
+                    <span aria-hidden="true">{check.passed ? "✓" : "✗"}</span>
+                    {checkLabel(check.name)}
                   </li>
                 ))}
               </ul>
+              <ul className="checks">
+                {found.checks.map((check) => (
+                  <li key={check.name} className={check.passed ? "check-passed" : "check-failed"}>
+                    <strong>
+                      {check.passed ? "Passed" : "Failed"}: {checkLabel(check.name)}
+                    </strong>{" "}
+                    {check.detail}
+                  </li>
+                ))}
+              </ul>
+              {found.solver_runs.length > 0 ? (
+                <details className="task">
+                  <summary>What each solver run wrote, given only the question</summary>
+                  <ul className="checks task-body">
+                    {found.solver_runs.map((run, n) => (
+                      <li key={n}>
+                        <strong>
+                          Run {run.run ?? n + 1}: {run.outcome}
+                        </strong>
+                        {run.sql ? <pre className="sql">{run.sql}</pre> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              {found.advisory.length > 0 ? (
+                <>
+                  <p className="field-label spaced">Notes that decided nothing</p>
+                  <ul className="checks">
+                    {found.advisory.map((check) => (
+                      <li key={check.name}>
+                        <strong>{checkLabel(check.name)}:</strong> {check.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {found.attempts.length > 1 ? (
+                <details className="task">
+                  <summary>{count(found.attempts.length - 1)} earlier attempts the checks refused</summary>
+                  <ul className="checks task-body">
+                    {found.attempts.slice(0, -1).map((attempt, n) => (
+                      <li key={n}>
+                        <strong>{attempt.refused_by ? `Refused by ${checkLabel(attempt.refused_by)}` : "No usable answer"}</strong>{" "}
+                        {attempt.reason || attempt.error}
+                        {attempt.sql ? <pre className="sql">{attempt.sql}</pre> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+
+              <h2>Where it came from</h2>
+              <dl className="facts">
+                {(["designer", "author", "solver"] as const).map((who) =>
+                  found.provenance[who] ? (
+                    <div key={who}>
+                      <dt>{facetLabel(who)}</dt>
+                      <dd>{found.provenance[who]}</dd>
+                    </div>
+                  ) : null,
+                )}
+                <div>
+                  <dt>Validated on snapshot</dt>
+                  <dd>{task.snapshot || "Not recorded"}</dd>
+                </div>
+                <div>
+                  <dt>Result fingerprint</dt>
+                  <dd className="fingerprint">{task.result_fingerprint ?? "Not recorded"}</dd>
+                </div>
+              </dl>
+            </>
+          ) : (
+            <p className="pending">
+              The task&apos;s question, SQL and result cannot be shown: {task.package_problem || "its package could not be read."}
+            </p>
+          )}
+
+          <TaskHistory workspaceId={workspaceId} taskId={task.id} canChange={canChange} onChanged={reload} />
+
+          {task.reviews.length > 1 ? (
+            <>
+              <h2>Every review</h2>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">Decision</th>
+                    <th scope="col">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {task.reviews.map((review) => (
+                    <tr key={review.number}>
+                      <td>{ago(review.reviewed_at)}</td>
+                      <td>{review.reviewed_by ?? "Someone since removed"}</td>
+                      <td>{review.decision === "approved" ? "Approved" : "Rejected in review"}</td>
+                      <td>
+                        {review.reason ? reasonLabel(review.reason) : ""}
+                        {review.note ? <span className="muted small cell-sub">{review.note}</span> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </>
           ) : null}
-          {found.attempts.length > 1 ? (
-            <details className="task">
-              <summary>{count(found.attempts.length - 1)} earlier attempts the checks refused</summary>
-              <ul className="checks task-body">
-                {found.attempts.slice(0, -1).map((attempt, n) => (
-                  <li key={n}>
-                    <strong>{attempt.refused_by ? `Refused by ${checkLabel(attempt.refused_by)}` : "No usable answer"}</strong>{" "}
-                    {attempt.reason || attempt.error}
-                    {attempt.sql ? <pre className="sql">{attempt.sql}</pre> : null}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-
-          <h2>Where it came from</h2>
-          <dl className="facts">
-            {(["designer", "author", "solver"] as const).map((who) =>
-              found.provenance[who] ? (
-                <div key={who}>
-                  <dt>{facetLabel(who)}</dt>
-                  <dd>{found.provenance[who]}</dd>
+        </div>
+        {/* What a person decides about the task stays in view beside what they read to decide it. */}
+        <aside className="task-side" aria-label="Decide about this task">
+          <section className="result spaced" aria-labelledby="review-title">
+            <h2 id="review-title">Review</h2>
+            <p className="result-head">
+              <TaskStanding standing={task.standing} />
+              {latest ? (
+                <span className="muted small">
+                  by {latest.reviewed_by ?? "someone since removed"}, {ago(latest.reviewed_at)}
+                </span>
+              ) : null}
+            </p>
+            {latest && latest.decision === "rejected" ? (
+              <p className="result-detail">
+                {reasonLabel(latest.reason)}
+                {latest.note ? `: ${latest.note}` : "."}
+              </p>
+            ) : null}
+            <p className="muted small">
+              The checks accepted this task: every one passed, the last being that solver runs given only the question
+              returned the reference result. That is evidence that the question can be answered and read one way, not
+              proof that the SQL is right. Review is your judgement of it, and changes nothing about the checks.
+            </p>
+            {problem ? (
+              <p role="alert" className="problem">
+                {problem}
+              </p>
+            ) : null}
+            {canChange && !rejecting ? (
+              <div className="actions">
+                <button type="button" className="primary" disabled={busy || task.standing === "approved"} onClick={() => decide("approved")}>
+                  Approve
+                </button>
+                <button type="button" className="secondary destructive" disabled={busy} onClick={() => setRejecting(true)}>
+                  Reject
+                </button>
+              </div>
+            ) : null}
+            {canChange && rejecting ? (
+              <form
+                className="form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  decide("rejected");
+                }}
+              >
+                <fieldset className="field">
+                  <legend className="field-label">Why is it rejected?</legend>
+                  {task.rejection_reasons.map((value) => (
+                    <label className="check" key={value}>
+                      <input type="radio" name="reason" checked={reason === value} onChange={() => setReason(value)} />
+                      <span>{reasonLabel(value)}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="field">
+                  <span className="field-label">{reason === "other" ? "What is the reason?" : "A note (optional)"}</span>
+                  <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
+                </label>
+                <div className="actions">
+                  <button type="submit" className="danger" disabled={busy || !reason || (reason === "other" && !note.trim())}>
+                    Reject task
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setRejecting(false);
+                      setProblem("");
+                    }}
+                  >
+                    Cancel
+                  </button>
                 </div>
-              ) : null,
+              </form>
+            ) : null}
+            {!canChange ? <p className="muted small">An editor or an owner of this workspace can review it.</p> : null}
+          </section>
+
+          <TaskData workspaceId={workspaceId} task={task} canChange={canChange} onChanged={reload} />
+
+          <section className="result" aria-labelledby="sets-title">
+            <h2 id="sets-title">Task sets</h2>
+            {task.sets.length > 0 ? (
+              <p>
+                In{" "}
+                {task.sets.map((set, n) => (
+                  <span key={set.id}>
+                    {n > 0 ? ", " : ""}
+                    <Link className="link" href={`/w/${workspaceId}/tasks/sets/${set.id}`}>
+                      {set.name}
+                    </Link>
+                  </span>
+                ))}
+                .
+              </p>
+            ) : (
+              <p className="muted">In no task set.</p>
             )}
-            <div>
-              <dt>Validated on snapshot</dt>
-              <dd>{task.snapshot || "Not recorded"}</dd>
-            </div>
-            <div>
-              <dt>Result fingerprint</dt>
-              <dd className="fingerprint">{task.result_fingerprint ?? "Not recorded"}</dd>
-            </div>
-          </dl>
-        </>
-      ) : (
-        <p className="pending">
-          The task&apos;s question, SQL and result cannot be shown: {task.package_problem || "its package could not be read."}
-        </p>
-      )}
-
-      <TaskHistory workspaceId={workspaceId} taskId={task.id} canChange={canChange} onChanged={reload} />
-
-      {task.reviews.length > 1 ? (
-        <>
-          <h2>Every review</h2>
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">When</th>
-                <th scope="col">Who</th>
-                <th scope="col">Decision</th>
-                <th scope="col">Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {task.reviews.map((review) => (
-                <tr key={review.number}>
-                  <td>{ago(review.reviewed_at)}</td>
-                  <td>{review.reviewed_by ?? "Someone since removed"}</td>
-                  <td>{review.decision === "approved" ? "Approved" : "Rejected in review"}</td>
-                  <td>
-                    {review.reason ? reasonLabel(review.reason) : ""}
-                    {review.note ? <span className="muted small cell-sub">{review.note}</span> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      ) : null}
+            {canChange && task.standing === "approved" ? (
+              <AddToSet
+                workspaceId={workspaceId}
+                connectionId={task.connection_id}
+                taskIds={[task.id]}
+                alreadyIn={task.sets.map((s) => s.id)}
+                onAdded={reload}
+              />
+            ) : null}
+            {canChange && task.standing !== "approved" ? (
+              <p className="muted small">Only an approved task is gathered into a set.</p>
+            ) : null}
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

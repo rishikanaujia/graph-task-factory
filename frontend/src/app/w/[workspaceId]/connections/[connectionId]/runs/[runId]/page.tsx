@@ -264,6 +264,29 @@ export default function RunPage() {
         </p>
       ) : null}
 
+      {run.tasks.length > 0 ? (
+        <div className="tiles outcome" role="group" aria-label="What became of its tasks">
+          {(
+            [
+              ["accepted", "Accepted", run.counts.accepted],
+              ["ambiguous", "Ambiguous", run.counts.ambiguous],
+              ["unsolved", "Unsolved", run.counts.unsolved],
+              ["rejected", "Rejected by the checks", run.counts.rejected_by_the_checks],
+              ["not-written", "Not written", run.counts.not_written],
+              ["pending", "Not decided yet", run.counts.pending],
+            ] as const
+          )
+            // A count of nothing is left out, as the sentence below leaves it out; accepted is always shown.
+            .filter(([key, , n]) => key === "accepted" || n > 0)
+            .map(([key, label, n]) => (
+              <div key={key} className={`tile ${key}`}>
+                <span className="tile-label">{label}</span>
+                <span className="tile-figure">{count(n)}</span>
+              </div>
+            ))}
+        </div>
+      ) : null}
+
       <dl className="facts spaced">
         <div>
           <dt>Asked for</dt>
@@ -281,23 +304,31 @@ export default function RunPage() {
           <dt>Marked columns&apos; names</dt>
           <dd>{run.asked.names_kept ? "Kept from the models" : "Sent to the models"}</dd>
         </div>
-        <div>
-          <dt>Models</dt>
-          <dd>
-            {run.models.length === 0 ? (
-              "Not recorded until a runner takes the run"
-            ) : (
-              <ul className="plain">
-                {inRoleOrder(run.models).map((m) => (
-                  <li key={m.role}>
-                    {roleLabel(m.role)}: {m.model} ({m.provider})
-                  </li>
-                ))}
-              </ul>
-            )}
-          </dd>
-        </div>
       </dl>
+
+      <h2>Models</h2>
+      {run.models.length === 0 ? (
+        <p className="muted">Not recorded until a runner takes the run.</p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Role</th>
+              <th scope="col">Model</th>
+              <th scope="col">Provider</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inRoleOrder(run.models).map((m) => (
+              <tr key={m.role}>
+                <th scope="row">{roleLabel(m.role)}</th>
+                <td>{m.model}</td>
+                <td>{m.provider}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <WorkCost cost={run.cost} what="run" />
 

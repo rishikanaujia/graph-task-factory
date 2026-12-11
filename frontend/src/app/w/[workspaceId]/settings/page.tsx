@@ -5,6 +5,7 @@
 // what enforces that. A change takes effect at each connection's next build,
 // which the page says, and shows for each connection.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useId, useState } from "react";
@@ -159,7 +160,9 @@ function Form({ loaded, isOwner, workspaceId }: { loaded: PersonalData; isOwner:
 
       <h2>What each connection&apos;s graph marked</h2>
       {saved.connections.length === 0 ? (
-        <p className="pending">There is no connection yet.</p>
+        <Empty action={{ href: `/w/${workspaceId}/connections`, label: "Go to connections" }}>
+          There is no connection yet.
+        </Empty>
       ) : (
         <table className="table">
           <thead>

@@ -4,6 +4,7 @@
 // for each connection with a graph the way to start one. A run belongs to a
 // connection.
 
+import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, type Connection, type Run } from "@/api/client";
@@ -46,12 +47,9 @@ export default function Runs() {
         <>
           <h2>Start a run</h2>
           {state.value.connections.length === 0 ? (
-            <p className="pending">
-              There is no connection yet, so there is nothing to generate tasks from.{" "}
-              <Link className="link" href={connections}>
-                Connections
-              </Link>
-            </p>
+            <Empty action={{ href: connections, label: "Go to connections" }}>
+              There is no connection yet, so there is nothing to generate tasks from.
+            </Empty>
           ) : (
             <ul className="plain run-starts">
               {state.value.connections.map((c) => (
@@ -72,7 +70,7 @@ export default function Runs() {
           )}
           <h2>Runs so far</h2>
           {state.value.runs.length === 0 ? (
-            <p className="pending">No run has been started in this workspace.</p>
+            <Empty>No run has been started in this workspace.</Empty>
           ) : (
             <RunsTable workspaceId={workspaceId} runs={state.value.runs} withConnection />
           )}

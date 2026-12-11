@@ -149,7 +149,12 @@ export default function Members() {
                     </button>
                   </span>
                 ) : isOwner || member.you ? (
-                  <button type="button" className="secondary" disabled={busy} onClick={() => setRemoving(member.id)}>
+                  <button
+                    type="button"
+                    className="secondary destructive small"
+                    disabled={busy}
+                    onClick={() => setRemoving(member.id)}
+                  >
                     {member.you ? "Leave" : "Remove"}
                   </button>
                 ) : null}
@@ -200,6 +205,7 @@ export default function Members() {
               <button type="submit" className="primary" disabled={busy || !email.trim()}>
                 Invite
               </button>
+              {email.trim() ? null : <span className="why-not">Give the address of the person to invite.</span>}
             </div>
           </form>
           {made ? (
@@ -256,7 +262,7 @@ export default function Members() {
                     <td>
                       <button
                         type="button"
-                        className="secondary"
+                        className="secondary destructive small"
                         disabled={busy}
                         onClick={() =>
                           void act(

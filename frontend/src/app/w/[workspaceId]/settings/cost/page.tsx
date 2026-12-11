@@ -104,7 +104,7 @@ function Limit({ cost, workspaceId, onSaved }: { cost: Cost; workspaceId: string
           Set limit
         </button>
         {cost.limit !== null ? (
-          <button type="button" className="secondary" disabled={busy} onClick={() => void save(null)}>
+          <button type="button" className="secondary destructive" disabled={busy} onClick={() => void save(null)}>
             Remove limit
           </button>
         ) : null}
