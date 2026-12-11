@@ -5,7 +5,7 @@
 
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import type { GraphJoin, GraphTables } from "@/api/client";
-import { joinUse } from "@/lib/graph";
+import { joinUse, percent } from "@/lib/graph";
 
 export type TableSummary = GraphTables["tables"][number];
 
@@ -28,6 +28,16 @@ const SHOWN_FIRST: ReadonlySet<Line> = new Set<Line>(["waiting", "trusted", "fou
  * 97 tables are drawn whole, dense but readable.
  */
 export const MOST_TABLES_DRAWN = 120;
+
+/**
+ * Until a member says otherwise, arrows are named when this many or fewer are
+ * drawn. A guess: the shop's 12 arrows read easily with names, the development
+ * warehouse's 22 are crowded in places. Not a measurement.
+ */
+export const NAMED_UP_TO = 30;
+
+/** A name on an arrow longer than this is cut; the arrow's title has it whole. */
+const LONGEST_NAME = 40;
 
 export function lineOf(join: GraphJoin): Line {
   if (join.waiting) return "waiting";
@@ -52,6 +62,8 @@ export type Arrow = {
   line: Line;
   /** Every pair of columns it stands for, with whether each is used, in the joins page's words. */
   pairs: string[];
+  /** What is written on it: the columns of the join it is drawn as, and how many more pairs it stands for. */
+  name: string;
 };
 
 export type Picture = {
@@ -61,6 +73,25 @@ export type Picture = {
   leftOut: number;
 };
 
+/**
+ * The columns of a join, once when both sides share a name, with the build's
+ * confidence when the build found it and measured it. A declared join, or one
+ * a person added, has no confidence: nothing was measured, and none is shown.
+ */
+export function joinName(join: GraphJoin): string {
+  const columns = join.from_column === join.to_column ? join.from_column : `${join.from_column} → ${join.to_column}`;
+  const measured = join.origin === "inferred" && join.confidence !== null && join.confidence !== undefined;
+  return measured ? `${columns} · ${percent(join.confidence as number)}` : columns;
+}
+
+/** An arrow's name: its join's, with a count of the further pairs it stands for, cut when too long. */
+export function arrowName(join: GraphJoin, pairs: number): string {
+  const more = pairs > 1 ? ` +${pairs - 1}` : "";
+  const name = joinName(join);
+  const room = LONGEST_NAME - more.length;
+  return (name.length > room ? `${name.slice(0, room - 1)}…` : name) + more;
+}
+
 function pair(join: GraphJoin): string {
   return `${join.from_table}.${join.from_column} to ${join.to_table}.${join.to_column}: ${joinUse(join)}`;
 }
@@ -69,7 +100,8 @@ const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * What to draw. `every` adds the joins not used for tasks; `focus` keeps one
- * table and those it is joined to by what is drawn. Everything comes out in
+ * table, those it is joined to by what is drawn, and only its own arrows: the
+ * joins among its neighbours would crowd out what was asked for. Everything comes out in
  * order of name, whatever order the API listed it in.
  */
 export function picture(
@@ -80,7 +112,7 @@ export function picture(
   const known = new Map(tables.map((t) => [t.name, t]));
   const drawn = joins.filter((j) => every || SHOWN_FIRST.has(lineOf(j)));
   const toItself = new Map<string, string[]>();
-  const arrows = new Map<string, Arrow & { rank: number }>();
+  const arrows = new Map<string, Omit<Arrow, "name"> & { rank: number; drawnAs: GraphJoin }>();
 
   for (const join of [...drawn].sort((a, b) => byName(pair(a), pair(b)))) {
     // A join to a table the graph does not list cannot be drawn; the joins page still lists it.
@@ -94,10 +126,10 @@ export function picture(
     const line = lineOf(join);
     const had = arrows.get(key);
     if (!had) {
-      arrows.set(key, { key, from: join.from_table, to: join.to_table, line, pairs: [pair(join)], rank: RANK[line] });
+      arrows.set(key, { key, from: join.from_table, to: join.to_table, line, pairs: [pair(join)], rank: RANK[line], drawnAs: join });
     } else {
       had.pairs.push(pair(join));
-      if (RANK[line] > had.rank) Object.assign(had, { from: join.from_table, to: join.to_table, line, rank: RANK[line] });
+      if (RANK[line] > had.rank) Object.assign(had, { from: join.from_table, to: join.to_table, line, rank: RANK[line], drawnAs: join });
     }
   }
 
@@ -110,7 +142,7 @@ export function picture(
       if (a.to === focus) near.add(a.from);
     }
     names = names.filter((n) => near.has(n));
-    kept = kept.filter((a) => near.has(a.from) && near.has(a.to));
+    kept = kept.filter((a) => a.from === focus || a.to === focus);
   }
 
   return {
@@ -118,7 +150,7 @@ export function picture(
       const t = known.get(name) as TableSummary;
       return { name, isView: t.is_view, rows: t.rows ?? null, toItself: toItself.get(name) ?? [] };
     }),
-    arrows: kept.map(({ key, from, to, line, pairs }) => ({ key, from, to, line, pairs })),
+    arrows: kept.map(({ key, from, to, line, pairs, drawnAs }) => ({ key, from, to, line, pairs, name: arrowName(drawnAs, pairs.length) })),
     leftOut: joins.length - drawn.length,
   };
 }
@@ -132,6 +164,10 @@ const BOX_HEIGHT = 46;
 const CHAR_WIDTH = 7.2;
 const BOX_PADDING = 28;
 const MARGIN = 24;
+/** How far apart the centres of two joined boxes are pulled, at the least. */
+const ARROW_LENGTH = 180;
+/** Room left beside an arrow's name, so that the name does not touch the boxes at its ends. */
+const NAME_ROOM = 40;
 /** How long the simulation runs before anything is drawn. d3-force's own default cools in about 300 steps. */
 const STEPS = 300;
 
@@ -162,10 +198,19 @@ function edge(box: PlacedBox, tx: number, ty: number): [number, number] {
 export function layout(boxes: Box[], arrows: Arrow[]): Placed {
   if (boxes.length === 0) return { boxes: [], arrows: [], width: 0, height: 0 };
   type Node = { id: string; half: number; x?: number; y?: number };
+  type Link = { source: string; target: string; length: number };
   const nodes: Node[] = boxes.map((b) => ({ id: b.name, half: boxWidth(b) / 2 }));
-  const links = arrows.map((a) => ({ source: a.from, target: a.to }));
+  const half = new Map(nodes.map((n) => [n.id, n.half]));
+  // An arrow is made long enough for its name between its two boxes. The name
+  // is part of the graph, not of whether names are shown, so the picture is
+  // still the same with names or without.
+  const links: Link[] = arrows.map((a) => ({
+    source: a.from,
+    target: a.to,
+    length: Math.max(ARROW_LENGTH, (half.get(a.from) ?? 0) + (half.get(a.to) ?? 0) + a.name.length * NAME_CHAR_WIDTH + NAME_ROOM),
+  }));
   const simulation = forceSimulation<Node>(nodes)
-    .force("link", forceLink<Node, { source: string; target: string }>(links).id((n) => n.id).distance(150))
+    .force("link", forceLink<Node, Link>(links).id((n) => n.id).distance((l) => l.length))
     .force("charge", forceManyBody<Node>().strength(-600))
     .force("collide", forceCollide<Node>((n) => n.half + 14))
     // Pulled gently to the middle, so that tables joined to nothing stay near the rest.
@@ -198,4 +243,50 @@ export function layout(boxes: Box[], arrows: Arrow[]): Placed {
 
 function round(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/** A name's size in the picture's units, for keeping names off boxes and off each other; the font is 11.5px. */
+const NAME_CHAR_WIDTH = 6.4;
+const NAME_HEIGHT = 15;
+/**
+ * Where along its arrow a name may go, as a share of the arrow's length from
+ * where it starts: the middle first, then either side. The first place that
+ * covers no box and no name already placed is taken; if none is free, the name
+ * is not written, and the arrow's title still gives it.
+ */
+const NAME_PLACES = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * Where each arrow's name is written; an arrow with no room for its name is
+ * left out. It moves only names, never a box, so the picture is the same with
+ * names or without; and it takes the arrows in their order, so the same
+ * picture always gets the same places.
+ */
+export function namePlaces(placed: Placed): Map<string, { x: number; y: number }> {
+  const taken: Rect[] = placed.boxes.map((b) => ({
+    left: b.x - b.width / 2,
+    top: b.y - b.height / 2,
+    right: b.x + b.width / 2,
+    bottom: b.y + b.height / 2,
+  }));
+  const places = new Map<string, { x: number; y: number }>();
+  for (const a of placed.arrows) {
+    const half = (a.name.length * NAME_CHAR_WIDTH) / 2;
+    const at = (share: number) => {
+      const x = a.x1 + (a.x2 - a.x1) * share;
+      const y = a.y1 + (a.y2 - a.y1) * share;
+      return { x, y, rect: { left: x - half, top: y - NAME_HEIGHT / 2, right: x + half, bottom: y + NAME_HEIGHT / 2 } };
+    };
+    const free = NAME_PLACES.map(at).find((p) => !taken.some((r) => overlaps(p.rect, r)));
+    if (!free) continue;
+    taken.push(free.rect);
+    places.set(a.key, { x: round(free.x), y: round(free.y) });
+  }
+  return places;
 }

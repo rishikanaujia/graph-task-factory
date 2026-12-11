@@ -12,7 +12,7 @@ import { api, type GraphJoins, type GraphTables } from "@/api/client";
 import { BuildNote, GraphPage, Trail, useGraphBase } from "@/components/graph/GraphPage";
 import { count } from "@/lib/connections";
 import { graphPath } from "@/lib/graph";
-import { layout, type Line, MOST_TABLES_DRAWN, picture, rowsText } from "@/lib/graphPicture";
+import { layout, type Line, MOST_TABLES_DRAWN, NAMED_UP_TO, namePlaces, picture, rowsText } from "@/lib/graphPicture";
 
 type Loaded = { joins: GraphJoins; tables: GraphTables };
 
@@ -37,13 +37,18 @@ function Drawing({ loaded }: { loaded: Loaded }) {
   const router = useRouter();
   const [every, setEvery] = useState(false);
   const [focus, setFocus] = useState("");
+  // null until the member changes it: then names follow how many arrows are drawn.
+  const [naming, setNaming] = useState<boolean | null>(null);
   const { build } = loaded.joins;
   const tables = loaded.tables.tables;
   const names = useMemo(() => tables.map((t) => t.name).sort(), [tables]);
 
   const drawn = useMemo(() => picture(tables, loaded.joins.joins, { every, focus }), [tables, loaded.joins.joins, every, focus]);
   const tooMany = drawn.boxes.length > MOST_TABLES_DRAWN;
+  const named = naming ?? (drawn.arrows.length <= NAMED_UP_TO || Boolean(focus));
   const placed = useMemo(() => (tooMany ? null : layout(drawn.boxes, drawn.arrows)), [drawn, tooMany]);
+  const places = useMemo(() => (placed && named ? namePlaces(placed) : new Map<string, { x: number; y: number }>()), [placed, named]);
+  const unnamed = placed && named ? placed.arrows.length - places.size : 0;
 
   const open = (name: string) => router.push(graphPath(base, "table", { name }));
 
@@ -82,12 +87,19 @@ function Drawing({ loaded }: { loaded: Loaded }) {
           <input type="checkbox" checked={every} onChange={(event) => setEvery(event.target.checked)} />
           Also show joins not used for tasks
         </label>
+        <label className="check">
+          <input type="checkbox" checked={named} onChange={(event) => setNaming(event.target.checked)} />
+          Name the columns on each arrow
+        </label>
       </div>
 
       <p className="muted small">
         {count(drawn.boxes.length)} {drawn.boxes.length === 1 ? "table" : "tables"} and {count(drawn.arrows.length)}{" "}
         {drawn.arrows.length === 1 ? "arrow" : "arrows"} drawn.
         {drawn.leftOut > 0 ? ` ${count(drawn.leftOut)} ${drawn.leftOut === 1 ? "join is" : "joins are"} not used for tasks and not shown.` : ""}
+        {unnamed > 0
+          ? ` ${count(unnamed)} ${unnamed === 1 ? "arrow is" : "arrows are"} too crowded to name; point at one for its columns${focus ? "" : ", or choose a table"}.`
+          : ""}
       </p>
 
       {tooMany ? (
@@ -164,6 +176,24 @@ function Drawing({ loaded }: { loaded: Loaded }) {
                 </text>
               </g>
             ))}
+            {named
+              ? placed.arrows.map((a) => {
+                  const at = places.get(a.key);
+                  return at ? (
+                  <text
+                    key={a.key}
+                    x={at.x}
+                    y={at.y}
+                    dy="0.35em"
+                    className={`arrow-name arrow-name-${a.line}`}
+                    data-testid="arrow-name"
+                    aria-hidden="true"
+                  >
+                    {a.name}
+                  </text>
+                  ) : null;
+                })
+              : null}
           </svg>
         </div>
       ) : (

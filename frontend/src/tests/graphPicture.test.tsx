@@ -9,7 +9,7 @@ import type { GraphJoin } from "@/api/client";
 import GraphPicture from "@/app/w/[workspaceId]/connections/[connectionId]/graph/picture/page";
 import GraphTables from "@/app/w/[workspaceId]/connections/[connectionId]/graph/page";
 import { SessionProvider } from "@/components/session";
-import { layout, lineOf, MOST_TABLES_DRAWN, picture, type TableSummary } from "@/lib/graphPicture";
+import { arrowName, joinName, layout, lineOf, MOST_TABLES_DRAWN, NAMED_UP_TO, namePlaces, picture, type TableSummary } from "@/lib/graphPicture";
 
 const router = { replace: vi.fn(), push: vi.fn() };
 
@@ -114,15 +114,47 @@ describe("what is drawn", () => {
     expect(shown.boxes.find((b) => b.name === "customers")?.toItself).toHaveLength(1);
   });
 
-  it("keeps a focused table and the tables it joins, and nothing else", () => {
+  it("keeps a focused table, the tables it joins and its own arrows, and nothing else", () => {
     const shown = picture(TABLES, [FOUND, DECLARED, CONFIRMED], { focus: "orders" });
     expect(shown.boxes.map((b) => b.name)).toEqual(["customers", "orders", "stores"]);
     expect(shown.arrows).toHaveLength(2);
+    const between = { ...DECLARED, from_table: "customers", from_column: "home_store", to_table: "stores" };
+    const focused = picture(TABLES, [FOUND, DECLARED, between], { focus: "orders" });
+    expect(focused.boxes).toHaveLength(3);
+    expect(focused.arrows.map((a) => a.key)).toEqual(["customers\u0000orders", "orders\u0000stores"]);
   });
 
   it("leaves out a join to a table the graph does not list", () => {
     const shown = picture(TABLES, [{ ...FOUND, to_table: "gone" }]);
     expect(shown.arrows).toHaveLength(0);
+  });
+});
+
+describe("an arrow's name", () => {
+  it("names a shared column once and two different columns in the arrow's direction", () => {
+    expect(joinName(DECLARED)).toBe("store_id");
+    expect(joinName({ ...DECLARED, to_column: "id" })).toBe("store_id → id");
+  });
+
+  it("gives the confidence only for a join the build found, and only when it was measured", () => {
+    expect(joinName(FOUND)).toBe("customer_id · 100%");
+    expect(joinName(WEAK)).toBe("region · 53%");
+    expect(joinName({ ...FOUND, confidence: null })).toBe("customer_id");
+    expect(joinName({ ...FOUND, origin: "recorded", evidence: "person", confidence: null })).toBe("customer_id");
+    expect(joinName({ ...FOUND, origin: "declared", confidence: 0.9 })).toBe("customer_id");
+  });
+
+  it("counts the further pairs it stands for, and cuts a long name keeping the count", () => {
+    expect(arrowName(DECLARED, 3)).toBe("store_id +2");
+    const long = { ...DECLARED, from_column: "a_very_long_column_name_for_a_key", to_column: "another_long_name" };
+    const name = arrowName(long, 2);
+    expect(name).toHaveLength(40);
+    expect(name.endsWith("… +1")).toBe(true);
+  });
+
+  it("is the name of the join the arrow is drawn as, the most trusted", () => {
+    const shown = picture(TABLES, [WEAK, BLOCKED, { ...WEAK, from_column: "region_code", to_column: "region_code", confidence: 0.97, usable: true }], { every: true });
+    expect(shown.arrows.find((a) => a.key === "orders\u0000regions")?.name).toBe("region_code · 97% +2");
   });
 });
 
@@ -148,6 +180,33 @@ describe("the layout", () => {
         expect(apart).toBe(true);
       }
     }
+  });
+
+  it("writes each name on its arrow, clear of the boxes and of the other names, the same every time", () => {
+    const shown = picture(TABLES, [FOUND, DECLARED, CONFIRMED, WAITING]);
+    const placed = layout(shown.boxes, shown.arrows);
+    const places = namePlaces(placed);
+    expect(namePlaces(placed)).toEqual(places);
+    const rect = (x: number, y: number, w: number, h: number) => ({ left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 });
+    const apart = (a: ReturnType<typeof rect>, b: ReturnType<typeof rect>) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    const names = placed.arrows.map((a) => {
+      const at = places.get(a.key) as { x: number; y: number };
+      const lo = Math.min(a.x1, a.x2) - 0.1;
+      const hi = Math.max(a.x1, a.x2) + 0.1;
+      expect(at.x).toBeGreaterThanOrEqual(lo);
+      expect(at.x).toBeLessThanOrEqual(hi);
+      return rect(at.x, at.y, a.name.length * 6.4, 15);
+    });
+    for (const [i, n] of names.entries()) {
+      for (const b of placed.boxes) expect(apart(n, rect(b.x, b.y, b.width, b.height))).toBe(true);
+      for (const m of names.slice(i + 1)) expect(apart(n, m)).toBe(true);
+    }
+  });
+
+  it("leaves out a name that has no room, rather than write it over a box", () => {
+    const box = (name: string, x: number) => ({ name, isView: false, rows: 1, toItself: [], x, y: 30, width: 80, height: 46 });
+    const arrow = { key: "a\u0000b", from: "a", to: "b", line: "trusted" as const, pairs: ["a.x to b.x: Used for tasks"], name: "a_long_column_name_here", x1: 80, y1: 30, x2: 100, y2: 30 };
+    expect(namePlaces({ boxes: [box("a", 40), box("b", 140)], arrows: [arrow], width: 180, height: 60 }).size).toBe(0);
   });
 
   it("draws nothing for no tables", () => {
@@ -222,6 +281,35 @@ describe("the picture's page", () => {
     open(<GraphPicture />);
     expect(await screen.findByText(/more than the 120 drawn at once/)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: /Tables and the joins/ })).not.toBeInTheDocument();
+  });
+
+  it("names the arrows of a small picture, and takes the names off and back when asked", async () => {
+    open(<GraphPicture />);
+    const choice = await screen.findByRole("checkbox", { name: "Name the columns on each arrow" });
+    expect(choice).toBeChecked();
+    const names = screen.getAllByTestId("arrow-name").map((n) => n.textContent);
+    expect(names.sort()).toEqual(["customer_id · 100%", "region · 53%", "store_id"]);
+    await userEvent.click(choice);
+    expect(screen.queryAllByTestId("arrow-name")).toHaveLength(0);
+    await userEvent.click(choice);
+    expect(screen.getAllByTestId("arrow-name")).toHaveLength(3);
+  });
+
+  it("leaves the names off past the arrows it names by itself, until asked for them", async () => {
+    const many = Array.from({ length: NAMED_UP_TO + 2 }, (_, i) => table(`t${String(i).padStart(2, "0")}`));
+    const chain = many.slice(1).map((t, i) => ({ ...DECLARED, from_table: many[i]?.name ?? "", to_table: t.name }));
+    answers[`${GRAPH}/tables`] = { status: 200, body: { build: BUILD, tables: many } };
+    answers[`${GRAPH}/joins`] = { status: 200, body: { build: BUILD, joins: chain } };
+    open(<GraphPicture />);
+    const choice = await screen.findByRole("checkbox", { name: "Name the columns on each arrow" });
+    expect(screen.getAllByTestId("arrow")).toHaveLength(NAMED_UP_TO + 1);
+    expect(choice).not.toBeChecked();
+    expect(screen.queryAllByTestId("arrow-name")).toHaveLength(0);
+    await userEvent.click(choice);
+    const written = screen.getAllByTestId("arrow-name").length;
+    const crowded = Number(/(\d+) arrows? (?:is|are) too crowded/.exec(document.body.textContent ?? "")?.[1] ?? 0);
+    expect(written).toBeGreaterThan(0);
+    expect(written + crowded).toBe(NAMED_UP_TO + 1);
   });
 
   it("says when there is no graph yet", async () => {

@@ -1322,6 +1322,25 @@ fieldset.field .check strong {
   stroke-dasharray: 1 4;
 }
 
+/* A name on an arrow, on a halo of the picture's background so that it reads over lines. */
+.graph-picture .arrow-name {
+  font-size: 11.5px;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--wash);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.graph-picture .arrow-name-waiting {
+  fill: var(--accent);
+}
+
+.graph-picture .arrow-name-unused,
+.graph-picture .arrow-name-rejected {
+  fill: var(--muted);
+}
+
 .head-trusted {
   fill: var(--ink);
 }
