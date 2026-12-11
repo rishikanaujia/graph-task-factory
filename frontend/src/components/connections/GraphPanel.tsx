@@ -54,15 +54,16 @@ export function GraphPanel({ workspaceId, connection, builds, canChange, reload 
     <>
       <div className="heading">
         <h2>Graph</h2>
-        {canChange ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || underWay}
-            onClick={() => void act(() => api.startBuild(workspaceId, connection.id))}
-          >
+        {/* A build starts from choosing its tables: the scope page saves them and builds. */}
+        {canChange && underWay ? (
+          <button type="button" className="secondary" disabled>
             {graph ? "Build again" : "Build graph"}
           </button>
+        ) : null}
+        {canChange && !underWay ? (
+          <Link href={`/w/${workspaceId}/connections/${connection.id}/scope`} className="secondary">
+            {graph ? "Build again" : "Build graph"}
+          </Link>
         ) : null}
       </div>
 

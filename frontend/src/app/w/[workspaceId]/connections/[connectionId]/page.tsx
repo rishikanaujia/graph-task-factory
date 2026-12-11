@@ -132,20 +132,16 @@ export default function ConnectionPage() {
             >
               {testing ? "Testing" : "Test again"}
             </button>
-            {next === "scope" ? (
-              <Link href={`${base}/${connection.id}/scope`} className="primary">
-                Choose tables
-              </Link>
-            ) : null}
-            {next === "build" ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || building}
-                onClick={() => void act(() => api.startBuild(workspaceId, connection.id), reload)}
-              >
-                {building ? "Building the graph" : "Build the graph"}
+            {/* A build starts from choosing its tables: the scope page saves them and builds. */}
+            {(next === "scope" || next === "build") && building ? (
+              <button type="button" className="primary" disabled>
+                Building the graph
               </button>
+            ) : null}
+            {(next === "scope" || next === "build") && !building ? (
+              <Link href={`${base}/${connection.id}/scope`} className="primary">
+                Build the graph
+              </Link>
             ) : null}
             {next === "run" ? (
               <Link href={`${base}/${connection.id}/runs/new`} className="primary">

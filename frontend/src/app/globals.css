@@ -941,6 +941,7 @@ button.primary {
 }
 
 /* A button in a table row: small, so that a row's decisions do not outweigh its content. */
+.primary.small,
 .secondary.small,
 .danger.small {
   height: 30px;

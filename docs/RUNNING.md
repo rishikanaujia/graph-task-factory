@@ -45,7 +45,7 @@ Open `http://localhost:3000`, sign in, and add a connection:
 | Password | `demo-reader` |
 | Encryption | Off: the demo database offers no TLS |
 
-That password is published on purpose and protects nothing: the data is made up, the database has no published port, and only the services that connect to people's databases can reach it. The account can only read, and the connection's test says so. Then choose its tables, build its graph, and open it. To generate tasks, give the installation a model first (below), and restart.
+That password is published on purpose and protects nothing: the data is made up, the database has no published port, and only the services that connect to people's databases can reach it. The account can only read, and the connection's test says so. Then press "Build the graph": every table starts ticked, and "Save and build" builds them. Open the graph when it is done. To generate tasks, give the installation a model first (below), and restart.
 
 Production refuses to start with `demo-db` among the allowed hosts: the demo is for trying the product, never for an installation other people use.
 

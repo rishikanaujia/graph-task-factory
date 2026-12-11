@@ -1,17 +1,22 @@
 "use client";
 
 // The Graph section of the frame: each connection of the workspace with its
-// graph, or the way to build one. A graph belongs to a connection.
+// graph, and, for an owner or an editor, the way to build it. A build starts
+// from the connection's scope page, which saves the tables chosen and builds.
 
 import { Empty } from "@/components/Empty";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, type Connection } from "@/api/client";
+import { useSession } from "@/components/session";
 import { ago, buildUnderWay, tablesAndViews } from "@/lib/connections";
 import { usePolled } from "@/lib/usePolled";
 
 export default function Graphs() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const { session } = useSession();
+  const role = session.status === "signed-in" ? session.me.workspaces.find((w) => w.id === workspaceId)?.role : undefined;
+  const canChange = role === "owner" || role === "editor";
   const { state } = usePolled(
     workspaceId,
     () => api.connections(workspaceId),
@@ -43,6 +48,11 @@ export default function Graphs() {
             <tr>
               <th scope="col">Connection</th>
               <th scope="col">Graph</th>
+              {canChange ? (
+                <th scope="col">
+                  <span className="visually-hidden">Build</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -70,6 +80,23 @@ export default function Graphs() {
                     <span className="muted">Not built yet</span>
                   )}
                 </td>
+                {canChange ? (
+                  <td className="number">
+                    {buildUnderWay(c.latest_build) ? (
+                      <button type="button" className="secondary small" disabled>
+                        {c.graph ? "Build again" : "Build graph"}
+                      </button>
+                    ) : (
+                      <Link
+                        className={c.graph ? "secondary small" : "primary small"}
+                        href={`${connections}/${c.id}/scope`}
+                        aria-label={`${c.graph ? "Build again" : "Build graph"}: ${c.name}`}
+                      >
+                        {c.graph ? "Build again" : "Build graph"}
+                      </Link>
+                    )}
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>

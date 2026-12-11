@@ -6,7 +6,9 @@
 //
 // What is ticked is kept in the page until it is saved. A name that was chosen
 // earlier and is no longer in the database is shown, and is left out when the
-// scope is saved.
+// scope is saved. When nothing has been chosen yet, every table listed starts
+// ticked. "Save and build" is the way to build a graph: it saves the scope and
+// then starts a build of it.
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -14,7 +16,7 @@ import { useMemo, useState } from "react";
 import { api, ApiError, type Catalogue, type Connection, type Scope } from "@/api/client";
 import { Notice } from "@/components/Notice";
 import { useSession } from "@/components/session";
-import { ago, count, rowsLabel, tablesAndViews, testState } from "@/lib/connections";
+import { ago, buildUnderWay, count, rowsLabel, tablesAndViews, testState } from "@/lib/connections";
 import { usePolled } from "@/lib/usePolled";
 
 type Loaded = { connection: Connection; catalogue: Catalogue; scope: Scope };
@@ -55,8 +57,9 @@ export default function ScopePage() {
   }
   return (
     <Chooser
-      // What is ticked starts from the saved scope once, and is not reset when the list is read again.
-      key={state.value.connection.id}
+      // What is ticked starts once, from the saved scope or, with none, from every table listed, and is
+      // not reset when the list is read again. It starts again only when the list is first read.
+      key={`${state.value.connection.id}/${state.value.catalogue.read_at === null ? "unread" : "read"}`}
       workspaceId={workspaceId}
       loaded={state.value}
       canChange={canChange}
@@ -81,7 +84,9 @@ function Chooser({
 }) {
   const { connection, catalogue } = loaded;
   const router = useRouter();
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(loaded.scope.tables));
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(
+    () => new Set(loaded.scope.tables.length > 0 ? loaded.scope.tables : catalogue.tables.map((t) => t.name)),
+  );
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -92,6 +97,7 @@ function Chooser({
   const wanted = filter.trim().toLowerCase();
   const shown = wanted ? catalogue.tables.filter((t) => t.name.toLowerCase().includes(wanted)) : catalogue.tables;
   const reading = testState(connection.latest_test) === "testing";
+  const building = buildUnderWay(connection.latest_build);
 
   function tick(names: string[], on: boolean) {
     setChosen((was) => {
@@ -203,6 +209,14 @@ function Chooser({
             {count(kept.length)} of {tablesAndViews(catalogue.tables.length)} chosen
             {wanted ? `; ${count(shown.length)} shown` : ""}. Read {ago(catalogue.read_at)}.
           </p>
+          {canChange && loaded.scope.tables.length === 0 ? (
+            <p className="muted small spaced">Nothing was chosen yet, so every table and view starts ticked.</p>
+          ) : null}
+          {canChange && building ? (
+            <p className="warning spaced" role="note">
+              A build of this connection is under way. It can be built again once it has finished.
+            </p>
+          ) : null}
           {catalogue.truncated ? (
             <p className="warning spaced" role="note">
               The database has more tables and views than are listed here. The first {count(catalogue.tables.length)}{" "}
@@ -271,6 +285,24 @@ function Chooser({
               <button
                 type="button"
                 className="primary"
+                disabled={busy || kept.length === 0 || building}
+                onClick={() =>
+                  void act(
+                    async () => {
+                      await api.setScope(workspaceId, connection.id, kept);
+                      await api.startBuild(workspaceId, connection.id);
+                    },
+                    () => router.push(back),
+                  )
+                }
+              >
+                {busy ? "Saving" : "Save and build"}
+              </button>
+            ) : null}
+            {canChange ? (
+              <button
+                type="button"
+                className="secondary"
                 disabled={busy}
                 onClick={() =>
                   void act(
@@ -279,7 +311,7 @@ function Chooser({
                   )
                 }
               >
-                {busy ? "Saving" : "Save scope"}
+                Save scope
               </button>
             ) : null}
             <Link href={back} className="secondary">

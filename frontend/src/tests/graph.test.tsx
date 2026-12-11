@@ -558,6 +558,35 @@ describe("the Graph section", () => {
     expect(within(rows[2]!).getByText("Building")).toBeInTheDocument();
   });
 
+  it("gives an editor the way to build each graph, through choosing its tables", async () => {
+    asEditor();
+    answers["/api/workspaces/w-1/connections"] = answer(200, {
+      connections: [
+        { ...connection, graph: built, latest_build: built },
+        { ...connection, id: "c-2", name: "Archive" },
+        { ...connection, id: "c-3", name: "Busy", latest_build: { ...built, id: "b-9", status: "running" } },
+      ],
+    });
+    open(<Graphs />);
+    const rows = (await screen.findAllByRole("row")).slice(1);
+    expect(await within(rows[0]!).findByRole("link", { name: "Build again: Warehouse" })).toHaveAttribute(
+      "href",
+      "/w/w-1/connections/c-1/scope",
+    );
+    expect(within(rows[1]!).getByRole("link", { name: "Build graph: Archive" })).toHaveAttribute(
+      "href",
+      "/w/w-1/connections/c-2/scope",
+    );
+    expect(within(rows[2]!).getByRole("button", { name: "Build graph" })).toBeDisabled();
+  });
+
+  it("gives a viewer no way to build", async () => {
+    answers["/api/workspaces/w-1/connections"] = answer(200, { connections: [{ ...connection, id: "c-2", name: "Archive" }] });
+    open(<Graphs />);
+    expect(await screen.findByText("Not built yet")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Build/ })).not.toBeInTheDocument();
+  });
+
   it("says there is no connection yet", async () => {
     answers["/api/workspaces/w-1/connections"] = answer(200, { connections: [] });
     open(<Graphs />);

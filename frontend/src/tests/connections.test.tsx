@@ -1,6 +1,6 @@
 // The connection screens, with the API replaced by fixed answers.
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import EditConnection from "@/app/w/[workspaceId]/connections/[connectionId]/edit/page";
@@ -424,7 +424,9 @@ describe("a connection's next step", () => {
   it("is the page's one primary action, with the steps before it shown as done", async () => {
     answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, scope_tables: 3 });
     const { container } = open(<ConnectionPage />);
-    expect(await screen.findByRole("button", { name: "Build the graph" })).toHaveClass("primary");
+    const build = await screen.findByRole("link", { name: "Build the graph" });
+    expect(build).toHaveClass("primary");
+    expect(build).toHaveAttribute("href", "/w/w-1/connections/c-1/scope");
     expect(screen.getByRole("button", { name: "Test again" })).toHaveClass("secondary");
     expect(container.querySelectorAll(".heading .primary")).toHaveLength(1);
     const strip = screen.getByRole("list", { name: "On the way to tasks" });
@@ -528,7 +530,7 @@ describe("choosing a scope", () => {
     expect(within(row("orders")).getByText("~0")).toBeInTheDocument();
     expect(row("recent_orders")).toHaveTextContent("View");
     expect(within(row("recent_orders")).getByText("unknown")).toBeInTheDocument();
-    expect(screen.getByText(/0 of 4 tables and views chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/4 of 4 tables and views chosen/)).toBeInTheDocument();
     expect(screen.getByText(/An estimate of 0 does not mean the table is empty/)).toBeInTheDocument();
   });
 
@@ -549,7 +551,8 @@ describe("choosing a scope", () => {
 
   it("filters by name, and chooses or clears only what is shown", async () => {
     open(<ScopePage />);
-    await userEvent.type(await screen.findByLabelText("Show names containing"), "ORDER");
+    await userEvent.click(await screen.findByRole("button", { name: "Clear all shown" }));
+    await userEvent.type(screen.getByLabelText("Show names containing"), "ORDER");
     expect(screen.getAllByRole("checkbox").map((c) => c.closest("tr")!.querySelector("span")!.textContent)).toEqual([
       "order_lines",
       "orders",
@@ -571,6 +574,50 @@ describe("choosing a scope", () => {
     expect(screen.getByText("No table or view has a name containing that.")).toBeInTheDocument();
   });
 
+  it("ticks every table when nothing was chosen yet, and says so", async () => {
+    open(<ScopePage />);
+    for (const name of ["customers", "order_lines", "orders", "recent_orders"]) {
+      expect(await screen.findByRole("checkbox", { name })).toBeChecked();
+    }
+    expect(screen.getByText("Nothing was chosen yet, so every table and view starts ticked.")).toBeInTheDocument();
+  });
+
+  it("saves what is ticked and builds it, then goes back to the connection", async () => {
+    answers[`PUT ${ONE}/scope`] = answer(200, { tables: ["customers", "order_lines", "orders"], changed_at: "x", missing: [] });
+    answers[`POST ${ONE}/builds`] = answer(202, WAITING);
+    open(<ScopePage />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "recent_orders" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save and build" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/w/w-1/connections/c-1"));
+    expect(sent("PUT", `${ONE}/scope`)[0]!.body).toEqual({ tables: ["customers", "order_lines", "orders"] });
+    expect(sent("POST", `${ONE}/builds`)).toHaveLength(1);
+    expect(calls.map((c) => `${c.method} ${c.path}`).filter((c) => !c.startsWith("GET"))).toEqual([
+      `PUT ${ONE}/scope`,
+      `POST ${ONE}/builds`,
+    ]);
+  });
+
+  it("shows the API's reason when a build is refused, with the scope saved", async () => {
+    answers[`PUT ${ONE}/scope`] = answer(200, { tables: ["orders"], changed_at: "x", missing: [] });
+    answers[`POST ${ONE}/builds`] = failure(409, "not_tested", "The connection's latest test did not pass. Test it again before building.");
+    open(<ScopePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Save and build" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("latest test did not pass");
+    expect(sent("PUT", `${ONE}/scope`)).toHaveLength(1);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("cannot build nothing, or while a build is under way", async () => {
+    open(<ScopePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Clear all shown" }));
+    expect(screen.getByRole("button", { name: "Save and build" })).toBeDisabled();
+    cleanup();
+    answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, latest_build: WAITING });
+    open(<ScopePage />);
+    expect(await screen.findByText(/A build of this connection is under way/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save and build" })).toBeDisabled();
+  });
+
   it("says which chosen tables the database no longer has, and leaves them out when saving", async () => {
     answers[`GET ${ONE}/scope`] = answer(200, { tables: ["orders", "payroll"], changed_at: "x", missing: ["payroll"] });
     answers[`PUT ${ONE}/scope`] = answer(200, { tables: ["orders"], changed_at: "x", missing: [] });
@@ -588,7 +635,8 @@ describe("choosing a scope", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: "orders" }));
     await userEvent.click(screen.getByRole("button", { name: "Save scope" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not among this connection's tables and views: orders.");
-    expect(screen.getByRole("checkbox", { name: "orders" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "orders" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "customers" })).toBeChecked();
     expect(router.push).not.toHaveBeenCalled();
   });
 
@@ -605,7 +653,7 @@ describe("choosing a scope", () => {
     // The test passes: the list appears without the page being asked.
     answers[`GET ${ONE}`] = answer(200, WAREHOUSE);
     answers[`GET ${ONE}/catalogue`] = answer(200, OFFERED);
-    expect(await screen.findByRole("checkbox", { name: "customers" }, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: "customers" }, { timeout: 3000 })).toBeChecked();
   });
 
   it("keeps what is ticked when the list is read again", async () => {
@@ -619,7 +667,8 @@ describe("choosing a scope", () => {
     answers[`GET ${ONE}/catalogue`] = answer(200, { ...OFFERED, tables: more });
     answers[`GET ${ONE}`] = answer(200, WAREHOUSE);
     expect(await screen.findByRole("checkbox", { name: "suppliers" }, { timeout: 3000 })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "customers" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "customers" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "orders" })).toBeChecked();
   });
 
   it("says when the database has more tables than are listed", async () => {
@@ -634,7 +683,7 @@ describe("choosing a scope", () => {
     open(<ScopePage />);
     expect(await screen.findByRole("checkbox", { name: "orders" })).toBeChecked();
     for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
-    for (const name of ["Save scope", "Read again", "Choose all shown", "Clear all shown"]) {
+    for (const name of ["Save and build", "Save scope", "Read again", "Choose all shown", "Clear all shown"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/w/w-1/connections/c-1");
@@ -672,18 +721,23 @@ describe("choosing a scope", () => {
 });
 
 describe("a connection's graph", () => {
-  it("says there is none yet, what building does, and lets an editor start one", async () => {
+  it("says there is none yet, what building does, and sends an editor to choose its tables", async () => {
     answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, scope_tables: 10 });
-    answers[`POST ${ONE}/builds`] = answer(202, WAITING);
     open(<ConnectionPage />);
     expect(await screen.findByText(/No graph has been built yet\./)).toHaveTextContent(
       "Values of columns marked as personal data are not copied.",
     );
+    expect(screen.getByRole("link", { name: "Build graph" })).toHaveAttribute("href", "/w/w-1/connections/c-1/scope");
+    expect(sent("POST", `${ONE}/builds`)).toHaveLength(0);
+  });
+
+  it("cannot be built again while a build is under way", async () => {
     answers[`GET ${ONE}`] = answer(200, { ...WAREHOUSE, scope_tables: 10, latest_build: WAITING });
-    await userEvent.click(screen.getByRole("button", { name: "Build graph" }));
+    open(<ConnectionPage />);
     expect(await screen.findByText("Waiting for the builder to take it.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Build graph" })).toBeDisabled();
-    expect(sent("POST", `${ONE}/builds`)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Building the graph" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /Build/ })).not.toBeInTheDocument();
   });
 
   it("asks for a scope before a first build", async () => {
@@ -691,13 +745,6 @@ describe("a connection's graph", () => {
     expect(await screen.findByText(/No graph has been built yet\./)).toHaveTextContent(
       "Choose the tables and views to use first.",
     );
-  });
-
-  it("shows the API's reason when a build is refused", async () => {
-    answers[`POST ${ONE}/builds`] = failure(409, "not_tested", "The connection's latest test did not pass. Test it again before building.");
-    open(<ConnectionPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Build graph" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("latest test did not pass");
   });
 
   it("follows a build through its stages and shows the graph when it is done, without being asked", async () => {
@@ -715,7 +762,7 @@ describe("a connection's graph", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     answers[`GET ${ONE}`] = answer(200, WITH_GRAPH);
     expect(await screen.findByText(/Snapshot s-9044ad1/, {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Build again" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Build again" })).toHaveAttribute("href", "/w/w-1/connections/c-1/scope");
     const asked = sent("GET", ONE).length;
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(sent("GET", ONE).length).toBe(asked);
@@ -820,6 +867,7 @@ describe("a connection's graph", () => {
     expect(screen.getByText("1,710 from 22 columns")).toBeInTheDocument();
     for (const name of ["Build again", "Build graph", "Cancel build"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     }
   });
 
