@@ -149,6 +149,10 @@ def refuse_if_unsafe(service: str, environment: str, findings: list[str]) -> Non
         raise UnsafeConfiguration(service, findings)
 
 
+# The host of the demo database that Docker Compose starts with `--profile demo` (docs/product/R12.md).
+DEMO_DATABASE_HOST = "demo-db"
+
+
 def allowed_hosts_findings(allowed: object, setting: str) -> list[str]:
     """What is unsafe in the hosts an installation lets connections name.
 
@@ -175,6 +179,11 @@ def allowed_hosts_findings(allowed: object, setting: str) -> list[str]:
     for name in sorted(getattr(allowed, "names", ())):
         if name in ("localhost", "db", "redis", "reader", "api", "web"):
             found.append(f"{setting} names {name}, which is this installation itself and not a database to connect.")
+        elif name == DEMO_DATABASE_HOST:
+            found.append(
+                f"{setting} names {name}, the made-up database for trying the product (deploy/setup.sh --demo). "
+                "Its read-only account's password is published; it has no place in an installation other people use."
+            )
     return found
 
 

@@ -43,7 +43,7 @@ When behaviour changes, update the document that describes it in the same change
 - **Models propose; execution decides.** Whether a task is accepted is decided only by running queries and comparing what they return. No model's opinion of a task accepts or rejects it.
 - **The hard checks cannot be disabled** by any setting or flag.
 - **Fail closed.** A check that cannot be carried out counts as failed.
-- **Read-only.** Nothing is ever written to a connected database. (`dev_tools/seed_postgres.py` fills a development database of made-up data, and `dev_tools/make_sample.py` writes the sample SQLite file in `examples/`; neither is the engine, and both take their rows from `dev_tools/shop_data.py`.)
+- **Read-only.** Nothing is ever written to a connected database. (`dev_tools/seed_postgres.py` fills a development database of made-up data, and the demo database of Docker Compose's `demo` profile, and `dev_tools/make_sample.py` writes the sample SQLite file in `examples/`; neither is the engine, and both take their rows from `dev_tools/shop_data.py`.)
 - **What is validated is what is packaged.** The expected result is the stored SQL's output, never a model's statement of it.
 - **A solver never sees the reference SQL or the expected result.** When solvers are scored, none is shown a task's tables either.
 - **A run is two steps,** `propose` and `pipeline.work_task`, so that it can be stored as it goes, stopped and carried on. `pipeline.run` is the two in a loop; do not put logic there that the steps need.
@@ -218,6 +218,9 @@ cd frontend && npm ci && npm run dev
 cd frontend && npm run lint && npm run typecheck && npm test && npm run build   # what CI runs for it
 # All of it in containers (web, API, platform database); see docs/RUNNING.md, and docs/DEPLOYMENT.md for a real installation. deploy/.env holds a password and is untracked.
 docker compose -f deploy/docker-compose.yml up --build
+# To try it: deploy/.env with fresh secrets (printed never; refused if it exists), and a made-up PostgreSQL to connect to
+# as host demo-db, database shop, account reader, password demo-reader (published; production refuses demo-db):
+deploy/setup.sh --demo && docker compose -f deploy/docker-compose.yml --profile demo up --build
 # Back up a Docker Compose installation, and restore one into an installation that holds nothing:
 deploy/backup.sh /path/to/a/new/folder
 deploy/restore.sh /path/to/the/backup

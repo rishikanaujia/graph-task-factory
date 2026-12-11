@@ -132,9 +132,13 @@ MySQL and PostgreSQL work the same way (`--type mysql|postgresql --host ... --da
 
 The same engine, for a team: workspaces and roles; connections whose passwords are stored sealed; graph builds; decisions on joins and personal data; runs that can be stopped and carried on; review; task sets and frozen versions; evaluations and their comparison; checks of tasks against changed data; cost limits; and an audit log. It runs with Docker Compose as nine services, and connects to MySQL and PostgreSQL databases. See [docs/RUNNING.md](docs/RUNNING.md).
 
+To try it, with a made-up database to connect to (the connection's settings are in [docs/RUNNING.md](docs/RUNNING.md#try-it-one-command-and-a-database-to-connect-to)):
+
 ```bash
-cp deploy/.env.example deploy/.env    # then follow docs/RUNNING.md: passwords, a token and a key pair
-docker compose -f deploy/docker-compose.yml up --build
+deploy/setup.sh --demo     # writes deploy/.env with fresh secrets, and prints none of them
+docker compose -f deploy/docker-compose.yml --profile demo up --build
+docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
+docker compose -f deploy/docker-compose.yml exec api gtf-admin create-workspace --name Demo --owner you@example.com
 ```
 
 Running it for other people (TLS, backups, upgrades) is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and what a security review of it found is in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).

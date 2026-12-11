@@ -127,7 +127,8 @@ services:
     restart: unless-stopped
 
     # Reaches the database, the queue and the reader inside, and is reached by the web application.
-    networks: [default, inside]
+    # On the demo network only to find the demo database's address when a connection to it is saved.
+    networks: [default, inside, demo]
   # Carries out the jobs. The same image as the API with another command, and one more setting:
   # the private key, which the API is never given.
   worker:
@@ -156,8 +157,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-    # Outward, to the databases people add; and inside, to the platform's own.
-    networks: [default, inside]
+    # Outward, to the databases people add (the demo database among them); and inside, to the platform's own.
+    networks: [default, inside, demo]
   # Builds graphs, one at a time unless told otherwise: each holds a whole store in memory
   # (about 340 MB at the cap on values) and may take minutes. It also removes the graph
   # files of deleted connections. It writes the volume that graphs are kept on; the runner writes
@@ -188,7 +189,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-    networks: [default, inside]
+    networks: [default, inside, demo]
   # Generates tasks: one run at a time unless told otherwise, since a local model answers one
   # request at a time. It reads a graph from the data volume, checks each task against the
   # connection's database, and writes each accepted task's package to the volume. It is the only
@@ -238,7 +239,7 @@ services:
     restart: unless-stopped
 
     # Outward, to the databases people add and to the models; and inside, to the platform's own.
-    networks: [default, inside]
+    networks: [default, inside, demo]
   # Opens graphs read-only and answers the API's questions about them. It has the graphs and
   # nothing else: no database address, no queue, no key. It keeps a few graphs open in memory,
   # about 340 MB each at the cap on values.
@@ -307,6 +308,54 @@ services:
 
     # Outside only: it reaches the API and nothing else of the installation's.
     networks: [default]
+  # -- For trying the product: started only with `--profile demo` (docs/product/R12.md).
+  # A made-up shop, the same rows as examples/shop.sqlite, to connect to from the application as
+  # host demo-db, port 5432, database shop, account reader, password demo-reader. That password is
+  # published on purpose: the data is made up, there is no published port, and only the services that
+  # connect to people's databases are on its network. Production refuses demo-db among the allowed hosts.
+  demo-db:
+    image: postgres:16
+    profiles: [demo]
+    environment:
+      POSTGRES_USER: shop_owner
+      POSTGRES_DB: shop
+      # Not required here, or every `up` would need it; without it this image refuses to start.
+      # deploy/setup.sh --demo writes it.
+      POSTGRES_PASSWORD: ${GTF_DEMO_DB_PASSWORD:-}
+    # Kept in memory and filled again at each start: nothing in it is anybody's, or needs keeping.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop_owner -d shop"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [demo]
+  # Fills the demo database from a fixed seed, so a task's expected result holds after a restart, and
+  # makes the account that may only read it. Then it stops.
+  demo-seed:
+    <<: *api
+    profiles: [demo]
+    command:
+      - python
+      - /app/dev_tools/seed_postgres.py
+      - --host=demo-db
+      - --port=5432
+      - --database=shop
+      - --user=shop_owner
+      - --reader=reader
+    environment:
+      GTF_DB_PASSWORD: ${GTF_DEMO_DB_PASSWORD:-}
+      GTF_READER_PASSWORD: demo-reader
+    volumes:
+      - ../dev_tools:/app/dev_tools:ro
+    depends_on:
+      demo-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [demo]
+
 volumes:
   platform-db:
   stores:
@@ -315,5 +364,8 @@ networks:
   # The installation's own: the platform's database, the queue and the reader. No route leaves it, and
   # the web application is not on it, so a fault in the web application reaches none of them.
   inside:
+    internal: true
+  # The demo database's, and nothing else of the installation's. No route leaves it either.
+  demo:
     internal: true
 

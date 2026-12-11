@@ -10,6 +10,11 @@ This is the only tool in the repository that writes to a database, and it is
 not part of the engine: it connects with the driver directly, as an account
 that may create tables, and drops and recreates the schema it is given.
 
+With --reader NAME it also makes, or keeps, an account that may only read the
+schema, with its password from GTF_READER_PASSWORD: the demo database of
+Docker Compose's demo profile is connected to as that account
+(docs/product/R12.md), so that a connection's test of it says it cannot write.
+
     GTF_DB_PASSWORD="$(docker exec gtf-postgres printenv POSTGRES_PASSWORD)" \\
         uv run python dev_tools/seed_postgres.py --host 127.0.0.1 --port 5433 --database shop --user postgres
 """
@@ -57,6 +62,48 @@ CREATE VIEW {s}.open_stores AS SELECT store_id, store_name, region_code FROM {s}
 """
 
 
+def add_reader(cur: psycopg.Cursor, schema: str, name: str, password: str) -> None:
+    """Make `name` an account that can log in and read every table and view of `schema`, and nothing more.
+
+    Run again, it keeps the account and sets its password: the schema it reads was dropped and made again,
+    and its rights with it.
+    """
+    role = sql.Identifier(name)
+    cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (name,))
+    made = cur.fetchone() is not None
+    cur.execute(
+        sql.SQL("{} ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD {}").format(
+            sql.SQL("ALTER" if made else "CREATE"), role, sql.Literal(password)
+        )
+    )
+    s = sql.Identifier(schema)
+    cur.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(s, role))
+    cur.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA {} TO {}").format(s, role))
+
+
+def seed(conn: psycopg.Connection, schema: str, orders: int, reader: str = "", reader_password: str = "") -> dict:
+    """Drop and make `schema` again, fill it, and add the reader if one is named. Returns the rows written."""
+    s = sql.Identifier(schema)
+    with conn.cursor() as cur:
+        cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {s} CASCADE; CREATE SCHEMA {s};").format(s=s))
+        cur.execute(sql.SQL(DDL).format(s=s))
+
+        def insert(table: str, rows: list[tuple]) -> None:
+            marks = sql.SQL(", ").join(sql.Placeholder() * len(rows[0]))
+            cur.executemany(sql.SQL("INSERT INTO {}.{} VALUES ({})").format(s, sql.Identifier(table), marks), rows)
+
+        rows = generate(orders)
+        for table in TABLES:
+            if table == "products":
+                rows[table] = [(*row[:-1], Jsonb(row[-1])) for row in rows[table]]
+            insert(table, rows[table])
+        if reader:
+            add_reader(cur, schema, reader, reader_password)
+        conn.commit()
+        cur.execute(sql.SQL("ANALYZE"))
+    return rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
@@ -65,33 +112,20 @@ def main() -> None:
     parser.add_argument("--user", required=True)
     parser.add_argument("--schema", default="public")
     parser.add_argument("--orders", type=int, default=20000)
+    parser.add_argument("--reader", default="", help="also make an account that may only read the schema")
     args = parser.parse_args()
-    s = sql.Identifier(args.schema)
+    reader_password = os.environ.get("GTF_READER_PASSWORD", "")
+    if args.reader and not reader_password:
+        parser.error("--reader needs the account's password in GTF_READER_PASSWORD")
 
-    with (
-        psycopg.connect(
-            host=args.host,
-            port=args.port,
-            dbname=args.database,
-            user=args.user,
-            password=os.environ.get("GTF_DB_PASSWORD"),
-        ) as conn,
-        conn.cursor() as cur,
-    ):
-        cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {s} CASCADE; CREATE SCHEMA {s};").format(s=s))
-        cur.execute(sql.SQL(DDL).format(s=s))
-
-        def insert(table: str, rows: list[tuple]) -> None:
-            marks = sql.SQL(", ").join(sql.Placeholder() * len(rows[0]))
-            cur.executemany(sql.SQL("INSERT INTO {}.{} VALUES ({})").format(s, sql.Identifier(table), marks), rows)
-
-        rows = generate(args.orders)
-        for table in TABLES:
-            if table == "products":
-                rows[table] = [(*row[:-1], Jsonb(row[-1])) for row in rows[table]]
-            insert(table, rows[table])
-        conn.commit()
-        cur.execute(sql.SQL("ANALYZE"))
+    with psycopg.connect(
+        host=args.host,
+        port=args.port,
+        dbname=args.database,
+        user=args.user,
+        password=os.environ.get("GTF_DB_PASSWORD"),
+    ) as conn:
+        rows = seed(conn, args.schema, args.orders, args.reader, reader_password)
     print(
         f"Seeded schema {args.schema!r}: "
         + ", ".join(f"{len(rows[t]):,} {t}" for t in ("orders", "order_lines", "returns"))

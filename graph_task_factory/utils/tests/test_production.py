@@ -134,6 +134,18 @@ def test_hosts_an_installation_allows_may_not_cover_this_machine_or_most_of_ever
     assert len(found("db, redis, reader, localhost")) == 4
 
 
+def test_the_demo_database_allowed_is_a_finding() -> None:
+    """The demo database's account has a published password: production refuses an installation that lets
+    connections reach it, so the demo cannot be left switched on."""
+    from graph_task_factory.utils.addresses import AllowedHosts
+
+    (finding,) = production.allowed_hosts_findings(
+        AllowedHosts.parse("db.example.com, demo-db"), "GTF_ALLOWED_DATABASE_HOSTS"
+    )
+    assert "demo-db" in finding and "made-up database" in finding
+    assert production.allowed_hosts_findings(AllowedHosts.parse("demo-db.example.com"), "X") == []
+
+
 def test_a_data_folder_open_to_a_group_is_refused_as_one_open_to_everyone_is(tmp_path: Path) -> None:
     """Only its owner may open the folder that holds values copied from connected databases."""
     folder = tmp_path / "data"

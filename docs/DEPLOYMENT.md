@@ -6,6 +6,8 @@ An installation is one machine running Docker Compose: the web application, the 
 
 ## 1. What it needs
 
+Not `deploy/setup.sh --demo` or the `demo` profile: they are for trying the product, and production refuses an installation that allows the demo database.
+
 - **One machine with Docker and Docker Compose,** and this repository on it.
 - **A name that resolves to it, and a certificate for the name.** The proxy in section 4 can get one by itself.
 - **Models:** a LiteLLM gateway, or a local Ollama model. Without one, graphs can be built and read, and no task can be generated.

@@ -16,11 +16,42 @@ The engine's command line needs none of this. See the [README](../README.md).
 | `worker` | Carries out short jobs: testing a connection. Connects to the databases people add, and is given the key that opens their passwords | Nothing; it connects outward |
 | `reader` | Opens graphs and task packages read-only and answers the API's questions about them. Has the `stores` volume read-only and nothing else: no database address, no queue, no key | Only the `api` service |
 | `runner` | Generates tasks, one run at a time. Reads graphs from the `stores` volume, checks each task against the connection's database, and writes each accepted task's package to the volume. Has the key, and is the only service given the models' address and key | Nothing; it connects outward, to databases and to the models |
+| `demo-db`, `demo-seed` | Only with `--profile demo`: a made-up shop to connect to, and the one-off job that fills it and makes its read-only account. On a network of their own | The `api` (to check a connection's address), the `worker`, the `builder` and the `runner` |
 | `builder` | Builds graphs, one at a time, and removes the graph files of deleted connections. Has the same key, and is the only service with the `stores` volume, where graphs are kept | Nothing; it connects outward |
 
 A browser talks only to the web application, which forwards `/api` to the API. The platform's database is the product's own; it is never a database you connect the engine to.
 
-## With Docker Compose
+## Try it: one command, and a database to connect to
+
+For trying the product on one machine (docs/product/R12.md). `deploy/setup.sh` writes `deploy/.env` with fresh secrets and prints none of them; it refuses if the file exists. `--demo` also starts, beside the application, a made-up shop in PostgreSQL to connect to: the same rows as `examples/shop.sqlite`, filled again at each start.
+
+```bash
+deploy/setup.sh --demo
+docker compose -f deploy/docker-compose.yml --profile demo up --build
+docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
+docker compose -f deploy/docker-compose.yml exec api gtf-admin create-workspace --name Demo --owner you@example.com
+```
+
+Open `http://localhost:3000`, sign in, and add a connection:
+
+| Field | Value |
+|---|---|
+| Type | PostgreSQL |
+| Host | `demo-db` |
+| Port | `5432` |
+| Database | `shop` |
+| Schema | `public` |
+| Account | `reader` |
+| Password | `demo-reader` |
+| Encryption | Off: the demo database offers no TLS |
+
+That password is published on purpose and protects nothing: the data is made up, the database has no published port, and only the services that connect to people's databases can reach it. The account can only read, and the connection's test says so. Then choose its tables, build its graph, and open it. To generate tasks, give the installation a model first (below), and restart.
+
+Production refuses to start with `demo-db` among the allowed hosts: the demo is for trying the product, never for an installation other people use.
+
+## With Docker Compose, step by step
+
+What `deploy/setup.sh` does, by hand:
 
 ```bash
 cp deploy/.env.example deploy/.env

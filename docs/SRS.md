@@ -186,6 +186,8 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | APP-10 | The personal-data settings show, per connection, how many columns are marked by name, by values and by a person | S | 1 |
 | APP-11 | A member sees a picture of a connection's graph: its tables and the joins between them, each join drawn by whether it is used for tasks, with decisions not yet built shown as such | S | 2 |
 | APP-12 | A workspace's home page shows, in figures, its connections and graphs, its tasks by review, its runs and evaluations, and the next step to take; a figure that could not be read is shown as unknown | S | 2 |
+| APP-13 | An installation for trying the product is made ready by one command, which writes its settings with fresh secrets and never prints them, and never replaces settings that exist | S | 1 |
+| APP-14 | An installation for trying the product can start, beside it, a made-up database to connect to, with an account that can only read | S | 1 |
 
 ## 11. Runs, tasks and review (RUN)
 
