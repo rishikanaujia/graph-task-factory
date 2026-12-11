@@ -1,11 +1,11 @@
 "use client";
 
-// The application's frame (the design template's): a bar across the top with
-// the product's name, the workspace and the account; a narrow rail of sections
-// down the left; the page beside it.
+// The application's frame (slice R10): a bar across the top with the product's
+// mark and name, the sections by name, the workspace with the person's role in
+// it, and the account; the page under it, in a centred column; a footer.
 //
-// The template's search box and notifications are left out until there is
-// something to search and something to be told.
+// A search box and notifications are left out until there is something to
+// search and something to be told.
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -36,18 +36,38 @@ function initials(account: Account): string {
   return letters.toUpperCase();
 }
 
-function RailLink({ section, base, active, last }: { section: Section; base: string; active: boolean; last?: boolean }) {
+function Tab({ section, base, active }: { section: Section; base: string; active: boolean }) {
   return (
     <Link
       href={`${base}/${section.slug}`}
       aria-label={section.label}
-      title={section.label}
       aria-current={active ? "page" : undefined}
-      className={`rail-link${last ? " rail-link-last" : ""}`}
+      className="tab"
     >
-      <Icon path={section.icon} />
+      <Icon path={section.icon} size={16} />
+      <span>{section.label}</span>
     </Link>
   );
+}
+
+/** The product's mark: its graph-and-tick drawing, white on a coloured tile. */
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2">
+        <path
+          d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM21 6a3 3 0 11-6 0 3 3 0 016 0zM9 18a3 3 0 11-6 0 3 3 0 016 0zM9 6h6M6 9v6M14 17.5l2.5 2.5 4.5-5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** A role as a word with a capital, for the badge beside the workspace. */
+function roleLabel(role: string): string {
+  return role ? role[0]!.toUpperCase() + role.slice(1) : role;
 }
 
 type Props = {
@@ -85,68 +105,71 @@ export function Frame({ account, workspaces, workspace, active, onSwitch, onSign
   return (
     <div className="frame">
       <header className="bar">
-        <Link href={base} className="brand" aria-current={active ? undefined : "page"}>
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2">
-            <path
-              d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM21 6a3 3 0 11-6 0 3 3 0 016 0zM9 18a3 3 0 11-6 0 3 3 0 016 0zM9 6h6M6 9v6M14 17.5l2.5 2.5 4.5-5"
-              stroke="var(--accent)"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>Graph Task Factory</span>
-        </Link>
-        {workspaces.length > 1 ? (
-          <select
-            className="workspace"
-            aria-label="Workspace"
-            value={workspace.id}
-            onChange={(event) => onSwitch(event.target.value)}
-          >
-            {workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
+        <div className="bar-inner">
+          <Link href={base} className="brand" aria-current={active ? undefined : "page"}>
+            <BrandMark />
+            <span>Graph Task Factory</span>
+          </Link>
+          <nav className="tabs" aria-label="Main">
+            {[...SECTIONS, SETTINGS].map((section) => (
+              <Tab key={section.slug} section={section} base={base} active={active === section.slug} />
             ))}
-          </select>
-        ) : (
-          <span className="workspace workspace-only">{workspace.name}</span>
-        )}
-        <div className="account" ref={menu}>
-          <button
-            type="button"
-            className="avatar"
-            aria-label="Account"
-            aria-haspopup="true"
-            aria-expanded={open}
-            aria-controls={menuId}
-            onClick={() => setOpen((was) => !was)}
-          >
-            {initials(account)}
-          </button>
-          {open ? (
-            <div id={menuId} className="menu">
-              <p className="menu-name">{account.name}</p>
-              <p className="menu-email">{account.email}</p>
-              <p className="menu-role">
-                Your role here: <strong>{workspace.role}</strong>
-              </p>
-              <button type="button" className="menu-action" onClick={onSignOut}>
-                Sign out
+          </nav>
+          <div className="bar-end">
+            {workspaces.length > 1 ? (
+              <select
+                className="workspace"
+                aria-label="Workspace"
+                value={workspace.id}
+                onChange={(event) => onSwitch(event.target.value)}
+              >
+                {workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="workspace workspace-only">{workspace.name}</span>
+            )}
+            <span className="role" title="Your role in this workspace">
+              {roleLabel(workspace.role)}
+            </span>
+            <div className="account" ref={menu}>
+              <button
+                type="button"
+                className="avatar"
+                aria-label="Account"
+                aria-haspopup="true"
+                aria-expanded={open}
+                aria-controls={menuId}
+                onClick={() => setOpen((was) => !was)}
+              >
+                {initials(account)}
               </button>
+              {open ? (
+                <div id={menuId} className="menu">
+                  <p className="menu-name">{account.name}</p>
+                  <p className="menu-email">{account.email}</p>
+                  <p className="menu-role">
+                    Your role here: <strong>{workspace.role}</strong>
+                  </p>
+                  <button type="button" className="menu-action" onClick={onSignOut}>
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </div>
         </div>
       </header>
-      <div className="body">
-        <nav className="rail" aria-label="Main">
-          {SECTIONS.map((section) => (
-            <RailLink key={section.slug} section={section} base={base} active={active === section.slug} />
-          ))}
-          <RailLink section={SETTINGS} base={base} active={active === SETTINGS.slug} last />
-        </nav>
-        <div className="page">{children}</div>
-      </div>
+      <div className="page">{children}</div>
+      <footer className="footer">
+        <div className="footer-inner">
+          <span>Graph Task Factory · validated question-and-SQL tasks from your database</span>
+          <span>Models propose; execution decides.</span>
+        </div>
+      </footer>
     </div>
   );
 }

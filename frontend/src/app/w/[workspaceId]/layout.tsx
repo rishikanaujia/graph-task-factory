@@ -5,15 +5,16 @@
 // the same as one that does not exist, as it does to the API.
 
 import Link from "next/link";
-import { useParams, useRouter, useSelectedLayoutSegment } from "next/navigation";
+import { useParams, useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect } from "react";
 import { Frame } from "@/components/Frame";
 import { Notice } from "@/components/Notice";
 import { useSession } from "@/components/session";
+import { sectionOf } from "@/lib/sections";
 
 export default function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const section = useSelectedLayoutSegment();
+  const section = sectionOf(useSelectedLayoutSegments());
   const { session, signOut } = useSession();
   const router = useRouter();
 

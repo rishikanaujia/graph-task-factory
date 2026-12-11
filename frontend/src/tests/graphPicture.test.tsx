@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => ({ workspaceId: "w-1", connectionId: "c-1" }),
   useSearchParams: () => new URLSearchParams(""),
-  useSelectedLayoutSegment: () => "connections",
+  useSelectedLayoutSegments: () => ["connections", "c-1", "graph", "picture"],
 }));
 
 const GRAPH = "/api/workspaces/w-1/connections/c-1/graph";

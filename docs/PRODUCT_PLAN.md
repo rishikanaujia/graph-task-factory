@@ -136,6 +136,7 @@ No targets are set yet: the first measurements will say what is realistic.
 | D6 | Query tasks only until phase 4 | A task that changes a database needs a disposable copy of it, which is a product in itself |
 | D7 | No code is copied from earlier projects | Keeps the hackathon open as an option and the licence clean |
 | D8 | The web application follows a design template of 39 screens made before building started, which reuses the look of an earlier design by the owner | Decided by the owner on 7 December 2026. The frontend is still written fresh to it. If a version is submitted to the hackathon, the reuse of that earlier design is disclosed |
+| D10 | The application's look follows the owner's earlier design more closely than the template of D8: sections named across the top in place of the rail of icons, a centred column, cards on a grey background, figures as tiles. Still plain CSS, and no code of that design | Decided by the owner on 11 December 2026, after a review of the interface. Replaces D8's frame; see [product/R10.md](product/R10.md) |
 | D9 | Models are reached two ways: a LiteLLM proxy (the default) and a local Ollama model (`qwen3:8b`). Each agent role names its provider and model, and there is no silent fallback from one to the other | Decided by the owner on 7 December 2026, following their earlier project. No fallback, unlike that project, because a task and an evaluation record which model did the work |
 
 **Open**

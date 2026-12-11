@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Start from "@/app/page";
 import SignIn from "@/app/sign-in/page";
 import SectionPage from "@/app/w/[workspaceId]/[section]/page";
-import { SECTIONS } from "@/lib/sections";
+import { SECTIONS, sectionOf } from "@/lib/sections";
 import WorkspaceLayout from "@/app/w/[workspaceId]/layout";
 import Home from "@/app/w/[workspaceId]/page";
 import { SessionProvider } from "@/components/session";
@@ -18,7 +18,7 @@ let segment: string | null = null;
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => params,
-  useSelectedLayoutSegment: () => segment,
+  useSelectedLayoutSegments: () => (segment ? [segment] : []),
 }));
 
 const ADA = { id: "u-1", email: "ada@example.com", name: "Ada Lovelace" };
@@ -237,5 +237,69 @@ describe("the frame", () => {
     params = { workspaceId: "w-1", section: "nothing" };
     workspace(<SectionPage />);
     expect(await screen.findByRole("heading", { name: "Not found" })).toBeInTheDocument();
+  });
+});
+
+describe("a workspace's home", () => {
+  beforeEach(() => {
+    params = { workspaceId: "w-1" };
+  });
+
+  const CONNECTION = { id: "c-1", name: "Shop", graph: null };
+  const TASKS = {
+    tasks: [],
+    total: 7,
+    counts: { approved: 3, waiting: 4, rejected: 0 },
+    data_counts: { answers: 6, stale: 1, not_checked: 0 },
+  };
+
+  it("shows each figure from the routes that already exist, and asks for one task to read the counts", async () => {
+    answers["GET /api/workspaces/w-1/connections"] = answer(200, { connections: [CONNECTION] });
+    answers["GET /api/workspaces/w-1/tasks?limit=1"] = answer(200, TASKS);
+    answers["GET /api/workspaces/w-1/runs"] = answer(200, { runs: [] });
+    answers["GET /api/workspaces/w-1/evaluations"] = answer(200, { evaluations: [] });
+    workspace();
+
+    const tasks = await screen.findByRole("link", { name: /^Accepted tasks/ });
+    await waitFor(() => expect(tasks).toHaveTextContent("7"));
+    expect(tasks).toHaveTextContent("3 approved · 4 waiting for review");
+    expect(screen.getByRole("link", { name: /Connections.*0 with a graph/ })).toHaveTextContent("1");
+    expect(screen.getByText(/One task is stale/)).toBeInTheDocument();
+    expect(screen.getByText("No run has been started yet.")).toBeInTheDocument();
+    // One connection and no graph: the next step is to build it, on that connection's page.
+    expect(screen.getByRole("link", { name: "Build a graph" })).toHaveAttribute("href", "/w/w-1/connections/c-1");
+  });
+
+  it("shows a figure that could not be read as unknown, never as 0", async () => {
+    answers["GET /api/workspaces/w-1/tasks?limit=1"] = failure(500, "internal", "Something went wrong.");
+    answers["GET /api/workspaces/w-1/runs"] = answer(200, { runs: [] });
+    answers["GET /api/workspaces/w-1/evaluations"] = answer(200, { evaluations: [] });
+    workspace();
+
+    const tasks = await screen.findByRole("link", { name: /^Accepted tasks/ });
+    await waitFor(() => expect(tasks).toHaveTextContent("unknown"));
+    expect(tasks).not.toHaveTextContent("0");
+    expect(screen.getByText("The tasks could not be read.")).toBeInTheDocument();
+  });
+
+  it("offers a viewer no step to take", async () => {
+    answers["GET /api/me"] = answer(200, { user: ADA, workspaces: [{ ...ANALYTICS, role: "viewer" }] });
+    const { container } = workspace();
+    expect(await screen.findByText(/change nothing/)).toBeInTheDocument();
+    // The steps are still listed, to read; the button that takes the next one is not there.
+    expect(screen.getByRole("link", { name: "Add a connection" })).toHaveClass("step-title");
+    expect(container.querySelector("a.primary")).toBeNull();
+  });
+});
+
+describe("the section a page belongs to", () => {
+  it("is the first part of its path, except a connection's graph and runs, which are Graph and Runs", () => {
+    expect(sectionOf([])).toBeUndefined();
+    expect(sectionOf(["tasks", "t-1"])).toBe("tasks");
+    expect(sectionOf(["connections"])).toBe("connections");
+    expect(sectionOf(["connections", "c-1"])).toBe("connections");
+    expect(sectionOf(["connections", "c-1", "scope"])).toBe("connections");
+    expect(sectionOf(["connections", "c-1", "graph", "joins"])).toBe("graph");
+    expect(sectionOf(["connections", "c-1", "runs", "r-1"])).toBe("runs");
   });
 });

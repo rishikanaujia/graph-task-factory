@@ -66,3 +66,14 @@ const ROLE_MEANS: Record<string, string> = {
 export function roleMeans(role: string): string {
   return ROLE_MEANS[role] ?? ROLE_MEANS.viewer!;
 }
+
+/**
+ * The section a page belongs to, from its path below the workspace. A connection's graph pages
+ * belong to Graph and its runs to Runs, though they sit under the connection, so that the tab
+ * the person is reading is the one shown as current. None on the workspace's home page.
+ */
+export function sectionOf(segments: readonly string[]): string | undefined {
+  const [first, , third] = segments;
+  if (first === "connections" && (third === "graph" || third === "runs")) return third;
+  return first;
+}
