@@ -1228,3 +1228,132 @@ fieldset.field .check strong {
   margin-top: 10px;
 }
 
+
+/* The picture of the graph (slice R9). A line's kind is its colour and its dash
+   together, so that it reads without colour too. */
+.picture-frame {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash);
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.graph-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.graph-picture .box {
+  cursor: pointer;
+}
+
+.graph-picture .box rect {
+  fill: var(--surface);
+  stroke: var(--faint);
+  stroke-width: 1.2;
+}
+
+.graph-picture .box-view rect {
+  stroke-dasharray: 5 3;
+}
+
+.graph-picture .box-focus rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.graph-picture .box:hover rect,
+.graph-picture .box:focus-visible rect {
+  stroke: var(--accent);
+  fill: var(--accent-soft);
+}
+
+.graph-picture .box:focus {
+  outline: none;
+}
+
+.graph-picture text {
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.graph-picture .box-name {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.graph-picture .box-rows {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.arrow {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.arrow-trusted {
+  stroke: var(--ink);
+}
+
+.arrow-found {
+  stroke: var(--text);
+  stroke-dasharray: 7 4;
+}
+
+.arrow-waiting {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
+}
+
+.arrow-unused,
+.arrow-rejected {
+  stroke: var(--faint);
+  stroke-width: 1.2;
+}
+
+.arrow-rejected {
+  stroke-dasharray: 1 4;
+}
+
+.head-trusted {
+  fill: var(--ink);
+}
+
+.head-found {
+  fill: var(--text);
+}
+
+.head-waiting {
+  fill: var(--accent);
+}
+
+.head-unused,
+.head-rejected {
+  fill: var(--faint);
+}
+
+.picture-key {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+.picture-sample {
+  vertical-align: middle;
+  margin-right: 8px;
+}
+
+.box-view-sample {
+  fill: var(--surface);
+  stroke: var(--faint);
+  stroke-dasharray: 4 2;
+}

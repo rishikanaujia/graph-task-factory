@@ -52,6 +52,9 @@ export default function GraphTables() {
             <Link className="secondary" href={graphPath(base, "joins")}>
               All joins
             </Link>
+            <Link className="secondary" href={graphPath(base, "picture")}>
+              Picture
+            </Link>
           </form>
 
           <table className="table">

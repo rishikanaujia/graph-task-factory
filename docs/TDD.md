@@ -34,7 +34,7 @@
 | Platform database | PostgreSQL, SQLAlchemy 2, Alembic | |
 | Jobs | Celery with Redis | |
 | Models | A LiteLLM proxy (OpenAI-compatible) and a local Ollama model, behind one `LLMClient` interface | Section 5 |
-| Frontend | Next.js, TypeScript | Graph drawing library to be chosen |
+| Frontend | Next.js, TypeScript | The picture of the graph is laid out with `d3-force` and drawn as SVG here ([product/R9.md](product/R9.md)) |
 | Packaging | uv, Docker Compose | |
 
 Versions are pinned when each dependency is added, with the reason for the pin beside it.
@@ -237,5 +237,5 @@ Docker Compose on one machine for the first version: frontend, API, worker, buil
 1. How many graph stores can be open at once, and how large one can be. To be measured in the first Relate slice.
 2. Answered on 8 December 2026: a store can be read by one process while another writes a different store in the same data directory. The reader served a connection's graph while the builder built its next one.
 3. How a snapshot's checksum is computed per database type at acceptable cost.
-4. The graph drawing library for the frontend.
+4. Answered on 11 December 2026: the graph is laid out with `d3-force` alone, and drawn as SVG in the frontend (slice R9).
 5. How an outside system is evaluated: it calls our API for questions and posts answers, or we call its endpoint.

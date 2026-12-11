@@ -184,6 +184,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | APP-8 | An editor confirms, rejects or adds a join; excludes or includes a column; attaches notes | M | 1 |
 | APP-9 | An owner sets, for the workspace: whether personal data is detected; the words in a column name that mark it; whether values are also examined; whether marked columns' names are kept from the model; whether a marked column may be a join key | M | 1 |
 | APP-10 | The personal-data settings show, per connection, how many columns are marked by name, by values and by a person | S | 1 |
+| APP-11 | A member sees a picture of a connection's graph: its tables and the joins between them, each join drawn by whether it is used for tasks, with decisions not yet built shown as such | S | 2 |
 
 ## 11. Runs, tasks and review (RUN)
 
