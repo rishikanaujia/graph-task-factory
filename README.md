@@ -42,7 +42,7 @@ database ──read-only──▶ graph in Relate ──code draws──▶ task
 
 ## How Relate is used
 
-The graph is the product's map of a database, and every step after the build reads it. Relate runs embedded, inside the Python process; each build writes a store of its own, and a connection's graph is its latest build that succeeded.
+The graph is the product's map of a database, and every step after the build reads it. Relate runs embedded, inside the Python process, in **directory mode**: each build writes a store of its own as a directory, and a connection's graph is its latest build that succeeded, so a failed build never replaces a good graph. The sample's store is in the repository at `examples/shop.store/`.
 
 ```
 (:Source)-[:HAS_TABLE]->(:Table)-[:HAS_COLUMN]->(:Column)-[:HAS_VALUE {stored, rows}]->(:Value)
