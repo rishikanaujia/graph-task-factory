@@ -66,7 +66,7 @@ Decided by rules from the profile, never by a model:
 | `name` | text, more distinct values, average length at most 120 characters. A nearly unique column of words, such as people's names, is a name and not an identifier | the most frequent, up to a cap per column |
 | `identifier` | named like a key (ends in id, key, uuid or guid); or a whole number that is nearly unique; or text that is nearly unique and written as codes (one unbroken token with a digit in it) | no, unless it is the code side of a `DESCRIBES` pair |
 | `free_text` | average length above 120 characters | no |
-| `measure` | numeric and not a key | no |
+| `measure` | numeric, not a key, and more than two distinct values. A number with at most two (0 and 1 where the database has no true-or-false type) is a `category`: a flag or a code, never totalled | no |
 | `date` | a date type, or text most of whose values read as dates | no |
 | `empty` | no non-null value | no |
 | `other` | a type with nothing to look up (binary, JSON) | no |
@@ -159,7 +159,7 @@ A task is accepted only if all of these pass. Each is decided by running code.
 | 4 | `result_is_stable`: the same result on repeated runs | The expected result can be compared against |
 | 5 | `question_has_no_solution`: the question contains no table name, column name or SQL | The task is not given away |
 | 6 | `every_clause_matters`: removing any one filter or join changes the result | Nothing in the SQL is decoration, and each condition can be tested for |
-| 7 | `joins_are_sound`: every join is one the graph accepts, and no aggregate is inflated by a join that repeats rows | The SQL does not answer a different question by accident |
+| 7 | `joins_are_sound`: every join is one the graph accepts, no aggregate is inflated by a join that repeats rows, and no list repeats a row because of a join | The SQL does not answer a different question by accident |
 | 8 | `solvers_agree`: independent solver runs, given only the question and the scope's schema, return the reference result; and no rival result is reached by more than one of them | The question is answerable, and is not read two ways |
 | 9 | `sql_follows_the_outline`: the SQL reads exactly the outline's tables and applies each of its filters with the stored value | The task is the one that was drawn, so its difficulty and its place in the graph are true of it |
 
@@ -169,7 +169,7 @@ How three of them are decided in practice:
 
 - *Check 5* refuses SQL in the question and any table or column name with an underscore or a digit in it. A name that is an ordinary word ("customers", "status") is not a giveaway: a person asking about customers says so.
 - *Check 6* removes each condition of a WHERE or HAVING in turn and runs the query again. A join cannot be taken out that way, so a joined table must instead be read by something other than its join, or link two other tables, or be the table the query counts rows of.
-- *Check 7* refuses a pair of columns equated across two tables unless the graph trusts that join, and refuses a SUM, AVG or COUNT over a table whose rows a join repeats. MIN, MAX and totals of DISTINCT values are allowed. Check 8 runs models, so its outcome can differ between attempts; what decides it is still the comparison of results, and every solver run is kept in the evidence.
+- *Check 7* refuses a pair of columns equated across two tables unless the graph trusts that join, and refuses a SUM, AVG or COUNT over a table whose rows a join repeats. MIN, MAX and totals of DISTINCT values are allowed. It also refuses a list (no DISTINCT, GROUP BY or aggregate) that returns only columns of tables a join repeats, when its result, run, holds a row more than once: the solvers' comparison forgives repeated rows, so the expected result would otherwise be the repeated list (docs/product/R13.md). A list outline that returns only columns of joined tables asks for each value once. Check 8 runs models, so its outcome can differ between attempts; what decides it is still the comparison of results, and every solver run is kept in the evidence.
 
 ### How check 8 is run
 
@@ -263,7 +263,7 @@ A connector opens only if its guards took (fail closed).
 8. **Personal names.** A column of people's names has no shape to detect and is often exactly the lookup value a question filters on. Whether name columns are marked by default is undecided.
 9. **Numbers stored as text.** On the development database the rule that they are not categories covers 89 columns, 33 with 50 or fewer distinct values, including the academic years. Treating a numeric text column with few distinct values as a category would index them. Not changed without a decision, because a column of quantities stored as text would then be indexed too.
 10. **The default words that mark personal data.** `address` marked 19 building-address columns on the development database. Whether it stays in the default list is open.
-11. **Many-to-many joins.** On the development database, 283 of the 529 trusted joins have no unique side: two tables that each repeat a code. Tasks drawn through them multiply rows. The soundness check (check 7) is meant to catch inflated totals; whether outlines should avoid such joins altogether, or use them only for filters, is open.
+11. **Many-to-many joins.** On the development database, 283 of the 529 trusted joins have no unique side: two tables that each repeat a code. Tasks drawn through them multiply rows. The soundness check (check 7) catches inflated totals and, since R13, lists whose rows a join repeats; whether outlines should avoid such joins altogether, or use them only for filters, is open.
 12. **Key columns named differently.** A column named like a key is never indexed, so evidence by values cannot pair two differently named key columns. Only a person, or a naming rule, finds those today.
 13. **The trust level and the score.** Of the 12 joins in the five reference queries, 8 score 0.8 or more, 3 score between 0.59 and 0.75 (subject identifiers repeated on both sides, 69% to 88% contained), and 1 is not supported by the data at all (two person tables joined on full name share 4% of their names). Lowering the level to admit the three would admit many weaker joins; it is not tuned to five questions.
 14. **What is worth asking.** Outlines drawn honestly from the graph include many that nobody would ask (one flag counted by another), and the local model, as designer, refuses none. Rules for what is worth grouping by, a stronger designer, or both.

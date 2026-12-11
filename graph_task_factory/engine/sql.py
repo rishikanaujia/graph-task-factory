@@ -546,3 +546,42 @@ def totals(reading: Reading, database_type: DatabaseType) -> list[Total]:
             distinct = bool(agg.find(exp.Distinct))
             by_id[id(agg)] = Total(agg.sql(dialect=dialect), frozenset(tables), distinct)
     return list(by_id.values())
+
+
+def listed_tables(reading: Reading) -> frozenset[str] | None:
+    """The real tables a list returns columns of, or None when the statement is not a plain list.
+
+    A plain list is one SELECT (no UNION and the like) with no DISTINCT, no GROUP BY and no aggregate in what it
+    returns: each row it reads is a row of the result, so a row that a join repeats is a repeated row. None too
+    when a returned column cannot be tied to a real table (it comes from a CTE or a subquery): then which table
+    the rows are of is not known here, and nothing is said.
+    """
+    select = reading.tree
+    if not isinstance(select, exp.Select):
+        return None
+    if select.args.get("distinct") or select.args.get("group"):
+        return None
+    if any(e.find(exp.AggFunc) for e in select.expressions):
+        return None
+    sources = reading._sources(select)
+    tables: set[str] = set()
+    for expression in select.expressions:
+        if isinstance(expression, exp.Star) or (
+            isinstance(expression, exp.Column) and isinstance(expression.this, exp.Star)
+        ):
+            star = expression if isinstance(expression, exp.Star) else expression.this
+            holder = star.parent if isinstance(star.parent, exp.Column) else None
+            qualified = holder is not None and holder.table
+            named = [sources.get(holder.table.lower())] if qualified else list(sources.values())
+            if any(t is None for t in named):
+                return None
+            tables.update(t for t in named if t is not None)
+            continue
+        for column in expression.find_all(exp.Column):
+            if column.find_ancestor(exp.Select) is not select:
+                return None  # a subquery among what is returned
+            resolved = reading._resolve(column, sources)
+            if not isinstance(resolved, tuple):
+                return None
+            tables.add(resolved[0])
+    return frozenset(tables) if tables else None

@@ -268,3 +268,37 @@ def test_propose_fails_when_the_designer_cannot_be_used_and_refuses_an_unknown_s
     assert "Stopped early" in capsys.readouterr().err
     assert cli.main(["propose", "--store", str(sales_store), "--shapes", "pivot", "--no-designer"]) == cli.EXIT_USAGE
     assert "Shapes are: filter, join, aggregate, ranking" in capsys.readouterr().err
+
+
+def test_a_list_of_joined_tables_asks_for_each_value_once() -> None:
+    """A list that returns only columns of tables the root joins to would give each of their rows once per row of
+    the root: the outline asks for each once. A list with a column of the root, or a total, does not."""
+    join = O.OutlineJoin(
+        from_table="orders",
+        from_column="customer_ref",
+        to_table="customers",
+        to_column="customer_ref",
+        origin="declared",
+        confidence=1.0,
+    )
+    facets = O.Facets(joins=1, value_ambiguity=1, code_spelling=False, shape=Shape.JOIN, difficulty="easy")
+
+    def outline(columns: tuple[tuple[str, str], ...], shape: Shape = Shape.JOIN) -> O.Outline:
+        returns = O.OutlineReturn(columns=columns, function="count" if shape is Shape.AGGREGATE else None)
+        return O.Outline(
+            shape=shape,
+            root="orders",
+            tables=("orders", "customers"),
+            joins=(join,),
+            filters=(),
+            returns=returns,
+            facets=facets,
+            signature="s",
+        )
+
+    joined = outline((("customers", "customer_name"),))
+    assert joined.each_once
+    assert "List each once (SELECT DISTINCT): a join repeats them once for each row of orders." in joined.describe()
+    with_root = outline((("customers", "customer_name"), ("orders", "order_ref")))
+    assert not with_root.each_once and "List each once" not in with_root.describe()
+    assert not outline((("customers", "segment"),), Shape.AGGREGATE).each_once

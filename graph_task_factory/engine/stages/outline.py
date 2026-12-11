@@ -103,6 +103,17 @@ class Outline(_Model):
     # Same tables, joins, filter columns and shape give the same signature.
     signature: str
 
+    @property
+    def each_once(self) -> bool:
+        """Whether the outline lists only columns of tables it joins to. Joins lead away from the root, so those
+        tables' rows are repeated once for each matching row of the root, and a list of them is asked for with
+        each value once (docs/product/R13.md); check 7 refuses one whose result repeats a row."""
+        return (
+            self.shape in (Shape.FILTER, Shape.JOIN)
+            and bool(self.joins)
+            and all(table != self.root for table, _ in self.returns.columns)
+        )
+
     def describe(self) -> str:
         """The outline in words, for the model that turns it into an intent and for people."""
         parts = [f"Shape: {self.shape.value}.", f"About the rows of {self.root}."]
@@ -114,6 +125,8 @@ class Outline(_Model):
         r = self.returns
         if self.shape in (Shape.FILTER, Shape.JOIN):
             parts.append(f"Return {cols}.")
+            if self.each_once:
+                parts.append(f"List each once (SELECT DISTINCT): a join repeats them once for each row of {self.root}.")
         else:
             what = "a count of rows" if r.function == "count" else f"the {r.function} of {r.measure[0]}.{r.measure[1]}"
             top = f"the {r.limit} highest groups by " if r.limit else ""

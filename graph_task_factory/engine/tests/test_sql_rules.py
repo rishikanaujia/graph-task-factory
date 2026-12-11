@@ -255,3 +255,29 @@ def test_sql_that_would_not_read_as_it_runs_is_refused(text: str) -> None:
 def test_tabs_and_new_lines_in_sql_are_ordinary() -> None:
     """Laid out over several lines, with tabs: nothing unseen."""
     assert verdict(D.POSTGRESQL, "SELECT id,\n\ttotal\r\nFROM orders\nWHERE total > 5") == "ok"
+
+
+@pytest.mark.parametrize(
+    ("text", "tables"),
+    [
+        ("SELECT c.name FROM orders o JOIN customers c ON c.id = o.customer_id", {"customers"}),
+        ("SELECT o.total, c.name FROM orders o JOIN customers c ON c.id = o.customer_id", {"orders", "customers"}),
+        ("SELECT c.* FROM orders o JOIN customers c ON c.id = o.customer_id", {"customers"}),
+        ("SELECT UPPER(name) AS n FROM customers", {"customers"}),
+        # Not a plain list: each row read is not a row of the result.
+        ("SELECT DISTINCT c.name FROM orders o JOIN customers c ON c.id = o.customer_id", None),
+        ("SELECT c.name FROM orders o JOIN customers c ON c.id = o.customer_id GROUP BY c.name", None),
+        ("SELECT COUNT(*) FROM orders", None),
+        ("SELECT name FROM customers UNION SELECT code FROM orders", None),
+        # Which table a returned column is of is not known here: nothing is said.
+        ("WITH x AS (SELECT name FROM customers) SELECT name FROM x", None),
+        ("SELECT (SELECT MAX(total) FROM orders) AS most FROM customers", None),
+        ("SELECT 1 AS one FROM customers", None),
+    ],
+)
+def test_the_tables_a_plain_list_returns_columns_of(text: str, tables: set[str] | None) -> None:
+    """What check 7 asks of a list: which tables its returned columns are of, or None when it is not a plain list
+    or a returned column cannot be tied to a table."""
+    reading = sql.Reading(sql.parse(text, D.SQLITE), TABLES)
+    found = sql.listed_tables(reading)
+    assert found == (frozenset(tables) if tables is not None else None)

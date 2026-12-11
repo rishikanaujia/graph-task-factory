@@ -97,7 +97,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | VAL-4 | It returns the same result on repeated runs | M | 0 |
 | VAL-5 | The question contains no table name, column name or SQL | M | 0 |
 | VAL-6 | Removing any one filter or join from the reference SQL changes the result | M | 0 |
-| VAL-7 | Every join is one the graph accepts, and no aggregate is inflated by a join that repeats rows | M | 0 |
+| VAL-7 | Every join is one the graph accepts, no aggregate is inflated by a join that repeats rows, and no list repeats a row because of a join | M | 0 |
 | VAL-8 | Independent solver runs, given only the question and the scope's schema, return the reference result, and no rival result is reached by more than one of them | M | 0 |
 | VAL-9 | A task is accepted only if VAL-1 to VAL-8 and VAL-19 all pass | M | 0 |
 | VAL-10 | No setting or flag turns off VAL-1 to VAL-8 or VAL-19 | M | 0 |

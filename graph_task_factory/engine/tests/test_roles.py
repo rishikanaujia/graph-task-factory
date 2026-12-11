@@ -64,6 +64,18 @@ def test_numbers_are_measures_unless_they_are_keys() -> None:
     assert decide_role(col("ratio", DataType.NUMBER, "float"), prof(1000)).role is Role.MEASURE
 
 
+def test_a_number_with_two_values_is_a_flag_not_an_amount() -> None:
+    """A 0/1 column where the database has no true-or-false type is a category, so it is never totalled; with
+    three values it is an amount again. A key with two values is still a key."""
+    for kind, native in ((DataType.INTEGER, "integer"), (DataType.NUMBER, "decimal")):
+        decision = decide_role(col("is_open", kind, native), prof(2))
+        assert decision.role is Role.CATEGORY
+        assert decision.reason == "a number with 2 distinct values: a flag or a code, not an amount"
+        assert decide_role(col("is_open", kind, native), prof(1)).role is Role.CATEGORY
+        assert decide_role(col("qty", kind, native), prof(3)).role is Role.MEASURE
+    assert decide_role(col("store_id", DataType.INTEGER, "int"), prof(2)).role is Role.IDENTIFIER
+
+
 def test_types_decide_dates_booleans_and_what_has_no_values() -> None:
     """A date type is a date; a boolean is a category; binary and other types hold nothing to look up."""
     assert decide_role(col(data_type=DataType.DATE, native="date"), prof(300)).role is Role.DATE

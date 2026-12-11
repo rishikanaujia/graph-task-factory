@@ -285,6 +285,38 @@ def test_a_total_over_repeated_rows_fails_and_a_distinct_total_passes(context: C
     assert joins_are_sound.check(with_sql(f"SELECT SUM(o.amount) {join}"), context).passed
 
 
+def test_a_list_a_join_repeats_fails_and_one_that_names_each_row_once_passes(context: Context) -> None:
+    """Listing customers through their orders gives each customer once per order: the result repeats rows, which
+    the solvers' comparison would forgive. DISTINCT, or a column of the orders themselves, lists each once."""
+    join = "FROM orders o JOIN customers c ON c.customer_ref = o.customer_ref"
+    repeated = joins_are_sound.check(with_sql(f"SELECT c.customer_name {join}"), context)
+    assert not repeated.passed
+    assert "lists rows of customers, which a join repeats once for each matching row of orders" in repeated.detail
+    assert "SELECT DISTINCT" in repeated.detail
+    assert repeated.data["repeated_list"] == ["customers"] and repeated.data["repeated_rows"] > 0
+    assert joins_are_sound.check(with_sql(f"SELECT DISTINCT c.customer_name {join}"), context).passed
+    assert joins_are_sound.check(with_sql(f"SELECT o.order_ref, c.customer_name {join}"), context).passed
+    assert joins_are_sound.check(with_sql(f"SELECT c.customer_name {join} GROUP BY c.customer_name"), context).passed
+
+
+def test_a_list_that_could_repeat_but_does_not_passes(context: Context) -> None:
+    """Execution decides: a list of the repeated side whose result holds no row twice (one order matched) passes."""
+    sql_text = (
+        "SELECT c.customer_name FROM orders o JOIN customers c ON c.customer_ref = o.customer_ref "
+        "WHERE o.order_ref = (SELECT MIN(order_ref) FROM orders)"
+    )
+    assert joins_are_sound.check(with_sql(sql_text), context).passed
+
+
+def test_a_list_whose_query_cannot_run_fails_closed(context: Context) -> None:
+    """Whether a list repeats its rows is seen by running it; a query that does not run fails the check."""
+    sql_text = (
+        "SELECT c.customer_name FROM orders o JOIN customers c ON c.customer_ref = o.customer_ref LIMIT -1 OFFSET 'x'"
+    )
+    result = joins_are_sound.check(with_sql(sql_text), context)
+    assert not result.passed and "did not run" in result.detail
+
+
 def test_a_join_written_in_the_where_clause_is_judged_too(context: Context) -> None:
     """An old-style join is still a join: trusted pairs pass, others fail."""
     good = "SELECT o.order_ref FROM orders o, customers c WHERE c.customer_ref = o.customer_ref"

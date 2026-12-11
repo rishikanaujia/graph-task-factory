@@ -30,6 +30,11 @@ class Role(StrEnum):
 # Roles whose values are indexed.
 INDEXED_ROLES = frozenset({Role.CATEGORY, Role.NAME})
 
+# A numeric column with at most this many distinct values is a flag or a code, not an amount: 0 and 1 for
+# true and false, where the database has no such type (SQLite always, MySQL's TINYINT(1) often). Totalled,
+# it answers nothing anybody asks. An amount that holds only two values in the rows read is lost with it;
+# that is the safer mistake (docs/product/R13.md).
+FLAG_MAX_DISTINCT = 2
 # A text column with at most this many distinct values is a category.
 CATEGORY_MAX_DISTINCT = 50
 # A text column whose values average more than this many characters is free text.
@@ -103,6 +108,9 @@ def decide_role(column: ColumnInfo, profile: ColumnProfile | None, values: list[
             return RoleDecision(Role.IDENTIFIER, "named like a key")
         if kind is DataType.INTEGER and nearly_unique:
             return RoleDecision(Role.IDENTIFIER, "a whole number that is unique or nearly so")
+        if profile.distinct <= FLAG_MAX_DISTINCT:
+            values = f"{profile.distinct} distinct value{'s' if profile.distinct != 1 else ''}"
+            return RoleDecision(Role.CATEGORY, f"a number with {values}: a flag or a code, not an amount")
         return RoleDecision(Role.MEASURE, "a number")
 
     # Text from here on.
