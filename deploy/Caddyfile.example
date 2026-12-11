@@ -1,0 +1,31 @@
+# An example of a proxy in front of the application, for Caddy 2 (https://caddyserver.com).
+# It is not started by docker-compose.yml: run Caddy on the same machine, or use the proxy you have.
+# See docs/DEPLOYMENT.md, section 4.
+#
+# Caddy gets and renews a certificate for the name by itself, if the name resolves to this
+# machine and ports 80 and 443 reach it from the internet.
+#
+# With this in front, in deploy/.env:
+#   GTF_ENVIRONMENT=production
+#   GTF_PUBLIC_ORIGIN=https://tasks.example.com      exactly what is in the browser's address bar
+#   GTF_WEB_PORT=3000                                  the port below
+#   GTF_FRONTEND_FORWARDED_HOPS=1                      one proxy is in front of the web application
+#
+# The web application is published on this machine only (127.0.0.1), so nothing reaches it
+# but through the proxy.
+
+tasks.example.com {
+	encode gzip
+
+	# The application refuses a request larger than 2 MiB; the proxy need not read one first.
+	request_body {
+		max_size 2MB
+	}
+
+	# The application sets X-Content-Type-Options and Referrer-Policy itself. This one is the proxy's to add.
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Caddy adds the caller's address to X-Forwarded-For, which is what GTF_FRONTEND_FORWARDED_HOPS=1
+	# tells the web application to believe. Do not put a second proxy in front without raising it.
+	reverse_proxy 127.0.0.1:3000
+}

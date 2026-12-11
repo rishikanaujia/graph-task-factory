@@ -1,0 +1,110 @@
+[project]
+name = "graph-task-factory"
+version = "0.1.0"
+description = "Turn a database into validated question-and-SQL tasks."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    # Lower bounds name the API line each package is used at. The versions the
+    # project is built and tested with are the ones pinned in uv.lock.
+    #
+    # Schemas for everything the engine passes around, for model answers and
+    # for what is written into a task package. Version 2 API.
+    "pydantic>=2.7",
+    # Connections to source databases, behind the connector interface
+    # (docs/TDD.md, section 2). 2.0 for the current Core API.
+    "sqlalchemy>=2.0",
+    # MySQL driver. Pure Python, so the engine installs without a compiler or
+    # MySQL client libraries.
+    "pymysql>=1.1",
+    # Needed by pymysql for MySQL 8's caching_sha2_password sign-in over a
+    # connection without TLS, which is what a local development container
+    # offers. Imported by pymysql, not by this project.
+    "cryptography>=43.0",
+    # Relate, the embedded graph database the graph store is kept in. 1.5 is
+    # the version everything in docs/reference/relate-notes.md was tried on.
+    "relate-db>=1.5",
+    # HTTP client for the two model providers; its MockTransport is how their
+    # clients are tested without a network.
+    "httpx>=0.27",
+    # Loads .env for the command line, and nowhere else.
+    "python-dotenv>=1.0",
+    # Parses SQL a model wrote, in each database's dialect (engine/sql.py).
+    "sqlglot>=25",
+    # Writes task.toml in a task package; the standard library only reads TOML.
+    "tomli-w>=1.0",
+    # PostgreSQL driver, version 3. The binary build, so the engine installs
+    # without a compiler or PostgreSQL client libraries.
+    "psycopg[binary]>=3.2",
+    # The API (docs/TDD.md, section 7), and the server that runs it.
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    # Migrations of the platform database.
+    "alembic>=1.13",
+    # Argon2id password hashes, with the library's recommended settings.
+    "argon2-cffi>=23.1",
+    # Sealing a connection's password with a public key the API holds, to be
+    # opened only with the private key the worker holds (libsodium's sealed boxes).
+    "pynacl>=1.5",
+    # Background jobs (docs/TDD.md, section 8): the API sends a job by name, a worker carries it out.
+    "celery>=5.4",
+    # The client for Redis, which carries Celery's jobs from the API to the workers.
+    "redis>=5.0",
+    # Imported by Celery's Redis transport, which does not declare it. Without it the worker
+    # and the API's job sender fail in an image that has no development tools (found by running one).
+    "packaging>=24",
+]
+
+[project.scripts]
+graph-task-factory = "graph_task_factory.engine.cli:main"
+gtf = "graph_task_factory.engine.cli:main"
+gtf-admin = "graph_task_factory.server.admin:main"
+
+[dependency-groups]
+dev = [
+    # Known vulnerabilities in what is installed, checked in CI (docs/SECURITY_REVIEW.md).
+    "pip-audit>=2.7",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+# Pinned: the build backend is fetched when the image is built, and the lock file does not cover it.
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["graph_task_factory"]
+
+[tool.pytest.ini_options]
+testpaths = ["graph_task_factory"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+# Wide enough that a sentence in an error message or a docstring stays on one line.
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# Stated explicitly so a ruff upgrade cannot change the rule set silently.
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # import order
+    "B",   # likely bugs
+    "UP",  # outdated syntax for the target version
+    "SIM", # needlessly complicated code
+    "S",   # security: SQL built from strings, unsafe calls
+]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest tests state what they expect; S105 and S106 flag the
+# made-up passwords that tests use to show a password is never echoed; S608
+# flags SQL that tests build from fixture names to play the part of an author.
+"**/tests/*" = ["S101", "S105", "S106", "S608"]
+# Measurement tools hold prompts and SQL as literal text; breaking those lines
+# to a width makes them harder to read, not easier.
+"dev_tools/*" = ["E501"]

@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+    # Everything that can change the result, not only the source folder.
+    paths:
+      - "graph_task_factory/**"
+      - "alembic/**"
+      - "alembic.ini"
+      - "frontend/**"
+      - "deploy/**"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - ".github/workflows/ci.yml"
+  push:
+    branches: [main]
+  # Once a week whether or not anything changed: a vulnerability published in a dependency is found by
+  # the audits below at the next run, and without this the next run is whenever somebody next pushes.
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    # A PostgreSQL that exists for this job only, for the platform's tests and
+    # the PostgreSQL connector's. Both make a schema of their own and drop it.
+    # Its password protects nothing: the server is gone when the job ends.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      # A queue for the one test that sends a job through Redis to a real worker.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GTF_TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-only@localhost:5432/postgres
+      GTF_POSTGRES_TESTS: "1"
+      GTF_POSTGRES_HOST: localhost
+      GTF_POSTGRES_PORT: "5432"
+      GTF_POSTGRES_DATABASE: postgres
+      GTF_POSTGRES_USER: postgres
+      GTF_POSTGRES_PASSWORD: ci-only
+      GTF_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          # Pinned so a new uv cannot change how the lock file is read.
+          version: "0.10.4"
+      # --locked fails if uv.lock does not match pyproject.toml.
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      # Known vulnerabilities in what the product installs, by the versions the lock file fixes. One that
+      # is found fails the build: update the dependency, or name it here with --ignore-vuln and the reason
+      # it cannot be reached. A vulnerability published tomorrow fails a build that passed today: that is
+      # the point of running it.
+      - run: uv export --frozen --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/installed.txt"
+      - run: uv run pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/installed.txt"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # npm ci installs exactly what package-lock.json says, and fails if it does not match package.json.
+      - run: npm ci --no-audit --no-fund
+      # Known vulnerabilities in what the web application ships and is built with. As for the engine's.
+      # Moderate and above: a low one in a tool used only to build does not stop the build.
+      - run: npm audit --audit-level=moderate
+      # The types are generated from the API's description; a hand edit or a stale copy fails here.
+      - run: npm run api:types && git diff --exit-code src/api/schema.d.ts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The images are built, not pushed: a change that breaks either build fails here.
+      # The password only satisfies the Compose file; no database is started.
+      - run: docker compose -f deploy/docker-compose.yml build
+        env:
+          GTF_PLATFORM_DB_PASSWORD: ci-only
+          GTF_APP_DB_PASSWORD: ci-only-too
+          GTF_REDIS_PASSWORD: ci-only
+          GTF_READER_TOKEN: ci-only
+      # The image has no development tools. This fails if the worker or its queue transport needs
+      # something only they brought in, which no test outside the image can see.
+      - run: >-
+          docker compose -f deploy/docker-compose.yml run --rm --no-deps api
+          python -c "import kombu.transport.redis, graph_task_factory.workers.app, graph_task_factory.server.app,
+          graph_task_factory.workers.reader"
+        env:
+          GTF_PLATFORM_DB_PASSWORD: ci-only
+          GTF_APP_DB_PASSWORD: ci-only-too
+          GTF_REDIS_PASSWORD: ci-only
+          GTF_READER_TOKEN: ci-only

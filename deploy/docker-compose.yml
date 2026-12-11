@@ -1,0 +1,319 @@
+# Graph Task Factory on one machine.
+#
+#   cp deploy/.env.example deploy/.env      # then set the passwords in it
+#   docker compose -f deploy/docker-compose.yml up --build
+#
+# As it stands it is for development and for trying the product out: see docs/RUNNING.md.
+# For an installation other people use, GTF_ENVIRONMENT=production in deploy/.env makes each
+# service refuse an unsafe configuration, and TLS is a proxy in front: see docs/DEPLOYMENT.md.
+#
+# Only the web application is reachable from outside, and only from this
+# machine. The API, the database and the queue have no published port: a
+# browser talks to the web application's own origin, which forwards /api.
+#
+# The worker, the builder and the runner are the services that connect outward,
+# to the databases people add, and the only ones given the private key that
+# opens their passwords. The builder writes the graphs on the data volume; the
+# reader has it read-only, and answers the API's questions about a graph. The
+# runner reads graphs there and writes task packages beside them, and is the
+# only service given the models' address and key.
+
+name: graph-task-factory
+
+x-api: &api
+  build:
+    context: ..
+    dockerfile: deploy/api.Dockerfile
+  # No service of the product needs a privilege of the kernel's, or to gain one.
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  environment: &api-environment
+    # development or production. With production each service refuses to start on an unsafe
+    # configuration, and says every reason. See docs/product/R7.md.
+    GTF_ENVIRONMENT: ${GTF_ENVIRONMENT:-development}
+    # Made here from the password, so it is written in one place only. The services' own account: it reads and writes rows and owns nothing. Not the tables' owner, who in
+    # this image is a superuser and could run commands on the database's machine (docs/SECURITY_REVIEW.md).
+    GTF_DATABASE_URL: postgresql+psycopg://gtf_app:${GTF_APP_DB_PASSWORD:?set GTF_APP_DB_PASSWORD in deploy/.env}@db:5432/gtf
+    GTF_PUBLIC_ORIGIN: ${GTF_PUBLIC_ORIGIN:-http://localhost:3000}
+    # The API is behind exactly one proxy, the web application, which sends the caller's address.
+    GTF_FORWARDED_HOPS: "1"
+    # Where jobs are sent. Made here from the one password, like the database's address.
+    GTF_QUEUE_URL: redis://:${GTF_REDIS_PASSWORD:?set GTF_REDIS_PASSWORD in deploy/.env}@redis:6379/0
+    # Seals connection passwords; it cannot open them. Empty until `gtf-admin new-secret-key` has been run:
+    # the application starts without it and refuses to save a connection.
+    GTF_SECRETS_PUBLIC_KEY: ${GTF_SECRETS_PUBLIC_KEY:-}
+    # Private networks and hosts that connections may name. See deploy/.env.example.
+    GTF_ALLOWED_DATABASE_HOSTS: ${GTF_ALLOWED_DATABASE_HOSTS:-}
+    # How long a run is believed without a sign of life, and the most tasks one may be asked for.
+    GTF_RUN_SILENT_SECONDS: ${GTF_RUN_SILENT_SECONDS:-120}
+    GTF_RUN_MAX_TASKS: ${GTF_RUN_MAX_TASKS:-50}
+    # The label on every cost and price. Nothing is converted.
+    GTF_CURRENCY: ${GTF_CURRENCY:-USD}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: gtf
+      POSTGRES_DB: gtf
+      POSTGRES_PASSWORD: ${GTF_PLATFORM_DB_PASSWORD:?set GTF_PLATFORM_DB_PASSWORD in deploy/.env}
+    volumes:
+      - platform-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gtf -d gtf"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+    networks: [inside]
+  # Carries jobs from the API to the worker, and nothing else: a job's message is the id of a record.
+  # Nothing is kept on disk; a message lost with a restart is a test shown as "not picked up".
+  redis:
+    image: redis:7-alpine
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$GTF_REDIS_PASSWORD\""]
+    environment:
+      GTF_REDIS_PASSWORD: ${GTF_REDIS_PASSWORD:?set GTF_REDIS_PASSWORD in deploy/.env}
+      # Read by redis-cli in the health check, so the password is not on its command line.
+      REDISCLI_AUTH: ${GTF_REDIS_PASSWORD:?set GTF_REDIS_PASSWORD in deploy/.env}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+    networks: [inside]
+  # Runs once at every start and exits: the database's tables are made or brought up to date.
+  migrate:
+    <<: *api
+    # The tables are made or brought up to date, and then the services' account is made, or brought up to
+    # date, with its rights on every table there is. Only this and a restore use the tables' owner.
+    command: ["sh", "-c", "alembic upgrade head && python -m graph_task_factory.dal.accounts"]
+    # The tables' owner, and the services' account to make: not the queue's password, a key or the reader's token.
+    environment:
+      GTF_ENVIRONMENT: ${GTF_ENVIRONMENT:-development}
+      GTF_DATABASE_URL: postgresql+psycopg://gtf:${GTF_PLATFORM_DB_PASSWORD:?set GTF_PLATFORM_DB_PASSWORD in deploy/.env}@db:5432/gtf
+      GTF_SERVICE_DB_ACCOUNT: gtf_app
+      GTF_SERVICE_DB_PASSWORD: ${GTF_APP_DB_PASSWORD:?set GTF_APP_DB_PASSWORD in deploy/.env}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+    networks: [inside]
+  api:
+    <<: *api
+    environment:
+      <<: *api-environment
+      # Where the API asks about a graph, and what it must show to be answered. Only the API is given
+      # the token: with it, anything on this network could read every graph and every task.
+      GTF_READER_URL: http://reader:8100
+      GTF_READER_TOKEN: ${GTF_READER_TOKEN:?set GTF_READER_TOKEN in deploy/.env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+    # Reaches the database, the queue and the reader inside, and is reached by the web application.
+    networks: [default, inside]
+  # Carries out the jobs. The same image as the API with another command, and one more setting:
+  # the private key, which the API is never given.
+  worker:
+    <<: *api
+    command:
+      - celery
+      - -A
+      - graph_task_factory.workers.main:app
+      - worker
+      - --loglevel=info
+      - --concurrency=2
+      # Short jobs only: a person is waiting for each. Builds go to the builder.
+      - --queues=celery
+      - --hostname=worker@%h
+    environment: &worker-environment
+      <<: *api-environment
+      GTF_SECRETS_PRIVATE_KEY: ${GTF_SECRETS_PRIVATE_KEY:-}
+    # Lets a connection name a database on the machine running Docker as host.docker.internal,
+    # on Linux as on Docker Desktop. It still has to be listed in GTF_ALLOWED_DATABASE_HOSTS.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+    # Outward, to the databases people add; and inside, to the platform's own.
+    networks: [default, inside]
+  # Builds graphs, one at a time unless told otherwise: each holds a whole store in memory
+  # (about 340 MB at the cap on values) and may take minutes. It also removes the graph
+  # files of deleted connections. It writes the volume that graphs are kept on; the runner writes
+  # task packages there, and the reader has it read-only.
+  builder:
+    <<: *api
+    command:
+      - celery
+      - -A
+      - graph_task_factory.workers.main:app
+      - worker
+      - --loglevel=info
+      - --concurrency=${GTF_BUILDER_CONCURRENCY:-1}
+      - --queues=builds
+      - --hostname=builder@%h
+    environment:
+      <<: *worker-environment
+      GTF_DATA_DIR: /data
+    volumes:
+      # Values copied from connected databases. Back it up with the platform database, or build again.
+      - stores:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+    networks: [default, inside]
+  # Generates tasks: one run at a time unless told otherwise, since a local model answers one
+  # request at a time. It reads a graph from the data volume, checks each task against the
+  # connection's database, and writes each accepted task's package to the volume. It is the only
+  # service given the models' settings; it writes their names, and nothing else of them, to the
+  # platform database. A runner that starts takes up every run that was interrupted.
+  runner:
+    <<: *api
+    command:
+      - celery
+      - -A
+      - graph_task_factory.workers.main:app
+      - worker
+      - --loglevel=info
+      - --concurrency=${GTF_RUNNER_CONCURRENCY:-1}
+      - --queues=runs
+      - --hostname=runner@%h
+    environment:
+      <<: *worker-environment
+      GTF_DATA_DIR: /data
+      # Which model does each role: see .env.example at the top of the repository for what each means.
+      # With nothing set, no model is named and no run can start.
+      DEFAULT_PROVIDER: ${DEFAULT_PROVIDER:-litellm}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+      LITELLM_DEFAULT_MODEL: ${LITELLM_DEFAULT_MODEL:-}
+      # A local Ollama on the machine running Docker, as the runner sees it.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LOCAL_LLM_MODEL: ${LOCAL_LLM_MODEL:-qwen3:8b}
+      DESIGNER_PROVIDER: ${DESIGNER_PROVIDER:-}
+      DESIGNER_MODEL: ${DESIGNER_MODEL:-}
+      AUTHOR_PROVIDER: ${AUTHOR_PROVIDER:-}
+      AUTHOR_MODEL: ${AUTHOR_MODEL:-}
+      SOLVER_PROVIDER: ${SOLVER_PROVIDER:-}
+      SOLVER_MODEL: ${SOLVER_MODEL:-}
+      DESCRIBER_PROVIDER: ${DESCRIBER_PROVIDER:-}
+      DESCRIBER_MODEL: ${DESCRIBER_MODEL:-}
+    volumes:
+      # Graphs to read, and the packages of accepted tasks: values and rows from connected databases.
+      - stores:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+    # Outward, to the databases people add and to the models; and inside, to the platform's own.
+    networks: [default, inside]
+  # Opens graphs read-only and answers the API's questions about them. It has the graphs and
+  # nothing else: no database address, no queue, no key. It keeps a few graphs open in memory,
+  # about 340 MB each at the cap on values.
+  reader:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - uvicorn
+      - --factory
+      - graph_task_factory.workers.reader:create_app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8100"
+    environment:
+      GTF_ENVIRONMENT: ${GTF_ENVIRONMENT:-development}
+      GTF_DATA_DIR: /data
+      GTF_READER_TOKEN: ${GTF_READER_TOKEN:?set GTF_READER_TOKEN in deploy/.env}
+      GTF_READER_OPEN_STORES: ${GTF_READER_OPEN_STORES:-3}
+    volumes:
+      - stores:/data:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status == 200 else 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+    # Inside only: it answers the API and reaches nothing.
+    networks: [inside]
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GTF_API_URL: http://api:8000
+      # In production the web application refuses to start told that no proxy is in front of it.
+      GTF_ENVIRONMENT: ${GTF_ENVIRONMENT:-development}
+      # Nothing is in front of the web application here. Behind a reverse proxy, set this to 1.
+      GTF_FRONTEND_FORWARDED_HOPS: ${GTF_FRONTEND_FORWARDED_HOPS:-0}
+    ports:
+      # This machine only. Open the application at GTF_PUBLIC_ORIGIN, which must name this port.
+      - "127.0.0.1:${GTF_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/sign-in').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+    # Outside only: it reaches the API and nothing else of the installation's.
+    networks: [default]
+volumes:
+  platform-db:
+  stores:
+
+networks:
+  # The installation's own: the platform's database, the queue and the reader. No route leaves it, and
+  # the web application is not on it, so a fault in the web application reaches none of them.
+  inside:
+    internal: true
+

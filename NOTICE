@@ -1,0 +1,6 @@
+Graph Task Factory
+Copyright 2026 the Graph Task Factory authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It uses Relate by Neo4j (https://relatedb.ai), which is licensed under the Apache License, Version 2.0.

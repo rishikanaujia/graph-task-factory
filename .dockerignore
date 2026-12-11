@@ -1,0 +1,28 @@
+# What is never sent to an image build. Secrets and customer data first.
+.env
+.env.*
+!.env.example
+deploy/.env
+runs/
+# The same wherever they are, not only at the top: a folder that is copied whole would take them with it.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.dump
+**/stores.tar.gz
+# A run's output, where the command line writes it: inside the package's folder if it was run there.
+# Not every folder named runs: the web application's pages for runs are in folders of that name.
+graph_task_factory/**/runs/
+.git/
+.github/
+.idea/
+.venv/
+**/__pycache__/
+**/.pytest_cache/
+.ruff_cache/
+docs/
+dev_tools/
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
