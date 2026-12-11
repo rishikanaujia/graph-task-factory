@@ -9,12 +9,14 @@ from urllib.parse import urlsplit
 
 from graph_task_factory.dal.builds import BuildPatience
 from graph_task_factory.dal.connection_tests import Patience
+from graph_task_factory.dal.cost import CostError, amount
 from graph_task_factory.dal.data_checks import CheckPatience
 from graph_task_factory.dal.db import URL_ENV
 from graph_task_factory.dal.runs import RunPatience
 from graph_task_factory.dal.task_edits import EditPatience
 from graph_task_factory.utils import sealing
 from graph_task_factory.utils.addresses import ALLOWED_HOSTS_ENV, AllowedHosts
+from graph_task_factory.utils.email_links import EMAIL_LINK_MINUTES_ENV, EMAIL_LINKS_ENV
 from graph_task_factory.utils.jobs import QUEUE_URL_ENV
 from graph_task_factory.utils.money import CURRENCY_ENV, currency_label
 from graph_task_factory.utils.production import DEVELOPMENT, environment_of
@@ -22,6 +24,14 @@ from graph_task_factory.utils.production import DEVELOPMENT, environment_of
 
 class SettingsError(Exception):
     """A setting is missing or cannot be used."""
+
+
+def _choice(env: Mapping[str, str], name: str, allowed: tuple[str, ...]) -> str:
+    """One of `allowed`, the first when unset. Anything else is refused rather than taken for the first."""
+    value = env.get(name, "").strip().lower() or allowed[0]
+    if value not in allowed:
+        raise SettingsError(f"{name} must be {' or '.join(allowed)}")
+    return value
 
 
 def _currency(text: str) -> str:
@@ -98,6 +108,17 @@ class Settings:
     max_connections_per_workspace: int = 50
     # What amounts of money are in, as a label on every figure. Nothing is converted.
     currency: str = "USD"
+    # The email address of the account "Try the demo" signs in as (docs/product/R15.md). Empty: no demo.
+    demo_account: str = ""
+    # Whether anyone may sign up (docs/product/R16.md). Needs email links.
+    sign_up: bool = False
+    # Whether links are sent by email: to sign up, and to reset a forgotten password.
+    email_links: bool = False
+    # The monthly limit, and its ceiling, of a workspace made by signing up, in `currency`. A guess at
+    # what lets a person try a run or two and no more; whoever runs the installation can raise one.
+    sign_up_limit: str = "1"
+    # How long a link sent by email can be used. A guess: long enough for mail to arrive and be read.
+    email_link_minutes: int = 60
     # development or production. In production the API refuses to start on an unsafe configuration
     # (`server/production.py`); in development nothing is checked.
     environment: str = DEVELOPMENT
@@ -122,7 +143,26 @@ class Settings:
             check_patience = CheckPatience.from_env(env)
         except (sealing.SecretError, ValueError) as e:
             raise SettingsError(str(e)) from e
+        sign_up = _choice(env, "GTF_SIGN_UP", ("closed", "open")) == "open"
+        email_links = _choice(env, EMAIL_LINKS_ENV, ("off", "on")) == "on"
+        if sign_up and not email_links:
+            raise SettingsError(
+                f"GTF_SIGN_UP=open needs {EMAIL_LINKS_ENV}=on: a sign-up is proved by a link sent by email"
+            )
+        sign_up_limit = env.get("GTF_SIGN_UP_LIMIT", "").strip() or cls.sign_up_limit
+        try:
+            amount(sign_up_limit, "GTF_SIGN_UP_LIMIT")
+        except CostError as e:
+            raise SettingsError(str(e)) from e
+        demo_account = env.get("GTF_DEMO_ACCOUNT", "").strip().lower()
+        if demo_account and ("@" not in demo_account or " " in demo_account):
+            raise SettingsError("GTF_DEMO_ACCOUNT must be an email address")
         return cls(
+            demo_account=demo_account,
+            sign_up=sign_up,
+            email_links=email_links,
+            sign_up_limit=sign_up_limit,
+            email_link_minutes=_int(env, EMAIL_LINK_MINUTES_ENV, cls.email_link_minutes),
             environment=environment,
             secrets_public_key=public_key,
             allowed_hosts=allowed_hosts,

@@ -8,6 +8,8 @@
     gtf-admin list
     gtf-admin set-price --provider litellm --model <name> --sent 2.50 --received 10
     gtf-admin prices
+    gtf-admin set-ceiling --workspace <id> --amount 5      (or --none)
+    gtf-admin make-demo --owner a@example.com [--limit 1] [--demo-db]
     gtf-admin check-config
     gtf-admin new-secret-key
 
@@ -21,6 +23,16 @@ written to the audit log as made by the admin command.
 tokens sent and a million received (docs/product/R6.md). Prices are the
 installation's: workspaces see them and cannot change them. A price of 0 says
 a model costs nothing; a model with no price has a cost that is not known.
+
+`set-ceiling` says the most a workspace's owner may set its monthly limit to,
+and keeps the limit under it; with `--none` the owner decides alone again
+(docs/product/R15.md). A workspace made by signing up starts with one.
+
+`make-demo` makes the account "Try the demo" signs in as (`GTF_DEMO_ACCOUNT`),
+with a random password it does not print, a workspace "Demo" owned by
+`--owner`, the demo account as its editor, and a ceiling and limit of
+`--limit`. With `--demo-db` it adds the connection to the demo database of
+Docker Compose's demo profile.
 
 `check-config` prints everything in the API's configuration that production
 would refuse (docs/product/R7.md), and exits 1 if there is anything. The
@@ -49,8 +61,9 @@ from sqlalchemy.orm import Session as Db
 from graph_task_factory.dal import accounts, cost
 from graph_task_factory.dal.db import DatabaseNotConfigured, make_engine, make_session_factory
 from graph_task_factory.dal.models import Membership, User, Workspace
-from graph_task_factory.server import audit, people, production
+from graph_task_factory.server import audit, demo, people, production
 from graph_task_factory.server.access import Role
+from graph_task_factory.server.errors import ApiError
 from graph_task_factory.server.identity import now
 from graph_task_factory.server.settings import Settings, SettingsError
 from graph_task_factory.utils import sealing
@@ -89,6 +102,19 @@ def _parser() -> argparse.ArgumentParser:
     price.add_argument("--sent", required=True, help="The amount for a million tokens sent to the model")
     price.add_argument("--received", required=True, help="The amount for a million tokens received from it")
     commands.add_parser("prices", help="List the price in force for each model that has one.")
+    ceiling = commands.add_parser(
+        "set-ceiling", help="Say the most a workspace's owner may set its monthly limit to, or remove that."
+    )
+    ceiling.add_argument("--workspace", required=True, type=uuid.UUID)
+    which = ceiling.add_mutually_exclusive_group(required=True)
+    which.add_argument("--amount", help="The ceiling, in the installation's currency")
+    which.add_argument("--none", action="store_true", help="No ceiling: the owner decides the limit alone")
+    make_demo = commands.add_parser(
+        "make-demo", help="Make the demo account, its workspace and its ceiling (GTF_DEMO_ACCOUNT names it)."
+    )
+    make_demo.add_argument("--owner", required=True, help="The email address of the workspace's owner")
+    make_demo.add_argument("--limit", default="1", help="The workspace's monthly limit and ceiling")
+    make_demo.add_argument("--demo-db", action="store_true", help="Add the connection to the demo database")
     commands.add_parser("check-config", help="Say what would stop the API starting in production, without starting it.")
     commands.add_parser(
         "new-secret-key", help="Make the pair of keys that passwords of connections are sealed and opened with."
@@ -155,6 +181,29 @@ def run(db: Db, settings: Settings, args: argparse.Namespace, password: str | No
             for p in held
         ]
         message = "\n".join(lines) or "No price is set. Until one is, what a model's work cost is not known."
+    elif args.command == "set-ceiling":
+        if db.get(Workspace, args.workspace) is None:
+            raise people.PeopleError(f"No workspace {args.workspace}")
+        demo.set_ceiling(db, settings, args.workspace, None if args.none else args.amount, at=at)
+        held = cost.ceiling_of(db, args.workspace)
+        limit = cost.limit_of(db, args.workspace)
+        message = (
+            "That workspace has no ceiling: its owner sets the limit."
+            if held is None
+            else f"That workspace's limit can be at most {cost.said(held)} {settings.currency}; "
+            f"it is {cost.said(limit) if limit is not None else 'not set'}."
+        )
+    elif args.command == "make-demo":
+        try:
+            user, workspace = demo.make(
+                db, settings, owner_email=args.owner, limit=args.limit, demo_db=args.demo_db, at=at
+            )
+        except ApiError as e:
+            raise people.PeopleError(e.message.rstrip(".")) from e
+        message = (
+            f"Made the demo account {user.email} and workspace {workspace.name!r} with id {workspace.id}. "
+            'Its password is not shown to anyone: "Try the demo" signs in to it.'
+        )
     elif args.command == "disable-user":
         user = people.disable_user(db, email=args.email, at=at)
         message = f"{user.email} can no longer sign in, and their sessions are ended."

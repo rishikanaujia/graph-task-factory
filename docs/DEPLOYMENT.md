@@ -76,14 +76,16 @@ docker compose -f deploy/docker-compose.yml ps       # every service running; ap
 
 **With `production`, a service on an unsafe configuration does not start.** It prints every reason, with no secret in any of them, and exits. Docker then starts it again and it refuses again, so its log repeats the reasons; the web application waits for the API and does not start either. `docker compose -f deploy/docker-compose.yml logs api` says why. What is refused: an address that is not `https`; a database password, queue password or reader token that is missing, shorter than 16 characters or a well-known word; a sealing key that is missing or is not the pair of the other; a folder for graphs that is missing or that every account on the machine can open; tables that are not at this version's migration.
 
-Then the first person and their workspace. There is no sign-up page: after this, an owner invites people from Settings, Members.
+Then the first person and their workspace. After this, an owner invites people from Settings, Members; or, if the installation allows it, people sign up themselves (below).
 
 ```bash
 docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
 docker compose -f deploy/docker-compose.yml exec api gtf-admin create-workspace --name "Analytics" --owner you@example.com
 ```
 
-**An account made by invitation proves that someone had the link, not that they own the address:** the product sends no mail. Before giving access by email address with `gtf-admin add-member` or `create-workspace --owner`, know who holds that account. This and the other known limits are in [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+**Signing up and resetting a password by email** are off unless `GTF_EMAIL_LINKS=on` and `GTF_SIGN_UP=open` are set, with a mail server (docs/RUNNING.md, docs/product/R16.md). In production the worker refuses to start with links on and any mail setting missing, or `GTF_PUBLIC_ORIGIN` not at `https`. Only the worker on the short-jobs queue is given `GTF_SMTP_PASSWORD`. Anyone who signs up gets a workspace whose monthly limit has a ceiling of `GTF_SIGN_UP_LIMIT`; raise one with `gtf-admin set-ceiling`. With a limit, a model with no price is refused, so set prices before opening sign-up. A demo account (`GTF_DEMO_ACCOUNT`, `gtf-admin make-demo`, docs/product/R15.md) may be offered in production too, on a database of its own: production still refuses R12's `demo-db`.
+
+**An account made by invitation proves that someone had the link, not that they own the address:** an invitation is not sent by the product. Before giving access by email address with `gtf-admin add-member` or `create-workspace --owner`, know who holds that account. This and the other known limits are in [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
 
 And what the models cost, so that cost is known and a workspace's monthly limit can be used (section 6).
 

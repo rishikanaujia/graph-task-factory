@@ -49,6 +49,7 @@ def _out(db: DbDep, settings: SettingsDep, workspace: uuid.UUID) -> CostOut:
         spent=SpentOut(**rules.spent_as_data(found.spent)),
         limit=rules.cost.said(found.limit) if found.limit is not None else None,
         limit_reached=found.limit_reached,
+        ceiling=rules.cost.said(found.ceiling) if found.ceiling is not None else None,
         by_kind=[CostByKindOut(kind=kind, **rules.spent_as_data(s)) for kind, s in found.by_kind],
         by_model=[CostByModelOut(provider=p, model=m, **rules.spent_as_data(s)) for p, m, s in found.by_model],
         earlier=[CostMonthOut(month=month, **rules.spent_as_data(s)) for month, s in found.earlier],

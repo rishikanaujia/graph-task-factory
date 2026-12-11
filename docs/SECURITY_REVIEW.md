@@ -121,7 +121,7 @@ Severity: **high**, an attacker gets what they want; **medium**, a rule does not
 
 ### 3. An owner can make the account for an address they do not own (medium, known limit)
 
-An invitation is a link, and the product sends no mail. An owner can invite any address that has no account, open the link themselves and choose the password; they then hold the installation's account for that address, and the real person cannot accept an invitation to it. **An account made by invitation proves that someone had the link, not that they own the address.** Whoever runs the installation should not give access by email address on that basis (`gtf-admin add-member`, `create-workspace --owner`) without knowing who holds the account. Removing this needs proof of the address, which means sending mail. Decided on 9 December 2026 to record it.
+An invitation is a link, and the product sends no mail. An owner can invite any address that has no account, open the link themselves and choose the password; they then hold the installation's account for that address, and the real person cannot accept an invitation to it. **An account made by invitation proves that someone had the link, not that they own the address.** Whoever runs the installation should not give access by email address on that basis (`gtf-admin add-member`, `create-workspace --owner`) without knowing who holds the account. Removing this needs proof of the address, which means sending mail. Decided on 9 December 2026 to record it. Since R16 (12 December 2026), where links by email are on, the real owner of the address can take the account back with "Forgot your password?", which ends every session of whoever held it; an invitation itself is still not sent by mail.
 
 ### 4. The web application started in production told that no proxy was in front (medium, fixed)
 
@@ -330,6 +330,9 @@ Nothing was found that runs script in a member's browser. React writes every pie
 - **The limits on attempts:** findings 1, 2 and 4. Counting fails closed: if the count cannot be read, sign-in is refused. **Holds after the fixes.**
 - **Invitations.** Used once, by a conditional write; the role is the invitation's, never the request's; a signed-in person accepts only for their own address; wrong, used, withdrawn and expired tokens answer the same, and are counted with failed sign-ins. **Holds**, with findings 3, 5 and 11.
 
+- **Signing up and resetting a password by email (R16, added 12 December 2026).** Asking answers the same for every address and only records the request; the worker decides whether a link, a note or nothing is sent, so neither the answer nor its time says whether an account exists. A link's token is made by the worker, kept only as its hash, put in the mail and nowhere else, after `#` in the link, and sent by the page only in a request's body. Used once, by a conditional write; replaced by a later one; ended after `GTF_EMAIL_LINK_MINUTES`; every unusable token answers the same and is counted with failed sign-ins. Asking is limited per caller's address, and at most 3 mails an hour go to one address. A reset ends every session. The mail holds nothing the person wrote, so the form cannot be used to send a stranger's words. The mail server's password is given only to the short-jobs worker, sent only over TLS, and kept out of logs and findings (a test looks for a marker). **Holds** (`test_email_links.py`, server and worker; `tests/test_sign_up_by_email.py`).
+- **The demo account (R15, added 12 December 2026).** Signed in to with no password: the account's password is random and told to nobody, and no answer holds one. It fails closed unless the account owns no workspace, is in at least one, and every one it is in has a spending ceiling; its sessions are limited per address and overall; it cannot leave its workspace or be sent a reset. An editor's rights are its rights: a visitor can delete or change what the demo workspace holds, and the owner restores it. **Holds** (`test_demo.py`).
+
 ## Area 10: the audit log
 
 - **Every change in a workspace writes its entry in the transaction that makes it.** Read route by route by the second reviewer; the exception is finding 14, which changes nothing in a workspace. **Holds.**
@@ -343,7 +346,9 @@ Each stands for the reason given, and what would remove it is said.
 
 | Limit | Why it stands | What would remove it |
 |---|---|---|
-| An account made by invitation does not prove its address (3, 11) | The product sends no mail | Confirming an address by mail |
+| An account made by invitation does not prove its address (3, 11) | An invitation is a link an owner sends by hand; only sign-up proves an address, by mail (R16) | Sending invitations by mail too |
+| Anyone can change what the demo workspace holds (R15) | The demo account is an editor, shared by everyone trying it | A demo that resets itself, or one workspace for each visitor |
+| A mail server's account is as safe as its password, which the installation is given (R16) | Sending mail needs it | A mail service with keys that can only send |
 | A person can still be kept out by 100 failures from five addresses every 15 minutes (1) | Any limit on guessing can be spent by someone else | A second factor, or a way for a signed-in person to be let past |
 | Where every caller is seen at one address, the limits are shared | The address is all the product knows of a caller | Counting proxies rightly; production refuses the two wrong settings it can see |
 | A restore runs a backup's dump as the tables' owner, a superuser (51) | Restoring makes the tables | Restoring as an owner that is no superuser; until then, restore only a backup you made |

@@ -60,6 +60,8 @@ When behaviour changes, update the document that describes it in the same change
 - **What a person recorded outranks what was inferred**, and survives a rebuild.
 - **A workspace a person is not in answers "not found",** exactly as one that does not exist. Every route under a workspace goes through `server/access.py`.
 - **An invitation's token is stored only as a hash, returned once inside a link, and sent only in a request's body.** The link puts it after `#`. Every token that cannot be used answers the same, and such attempts are counted with failed sign-ins (`server/invitations.py`). An invitation is for the address it names.
+- **Asking for a link by email answers the same for every address and only records the request** (`server/email_links.py`). What is sent, a link, a note or nothing, is decided by the worker (`workers/email_links.py`), which makes the token, keeps its hash and puts the token in the mail and nowhere else. A link is used once, the token after `#`, sent only in a request's body; every unusable token answers the same and is counted with failed sign-ins. A mail holds nothing the person who asked wrote. Only the short-jobs worker is given the mail server's password, and mail goes only over TLS. Sign-up and links are off unless turned on.
+- **"Try the demo" signs in with no password, and fails closed** (`server/demo.py`): only while the demo account owns no workspace, is in one, and every one it is in has a ceiling on spending. A ceiling is set only by the admin command; a workspace made by signing up starts with one.
 - **A workspace always has an owner.** The rule is in `server/people.py` and nowhere else; the admin command and the routes both call it. Changing a role never adds a person.
 - **Every change in a workspace adds its audit entry in the same transaction.** The audit log is never updated or deleted; the database refuses both. Owners read it; a new action's name must start as one of the kinds in `server/audit.py`, and a test names them all.
 - **No response has a field for a secret.** A session token is stored only as a hash; a password is never an argument, a log line or an error.
@@ -200,6 +202,8 @@ uv run gtf-admin create-user --email you@example.com --name "You"  # asks for th
 uv run gtf-admin create-workspace --name Analytics --owner you@example.com
 uv run gtf-admin set-password --email you@example.com              # a forgotten password; ends their sessions
 uv run gtf-admin set-price --provider litellm --model <name> --sent 2.50 --received 10   # per million tokens; `prices` lists them
+uv run gtf-admin set-ceiling --workspace <id> --amount 5   # the most an owner may set the monthly limit to; --none removes it
+GTF_DEMO_ACCOUNT=demo@example.com uv run gtf-admin make-demo --owner you@example.com   # the account "Try the demo" signs in as
 uv run gtf-admin check-config          # what would stop the API starting with GTF_ENVIRONMENT=production
 uv run python -m graph_task_factory.workers.check builder   # the same for worker, builder, runner or reader
 uv run gtf-admin new-secret-key        # prints the pair of keys for sealing connection passwords; see .env.example
@@ -221,6 +225,8 @@ docker compose -f deploy/docker-compose.yml up --build
 # To try it: deploy/.env with fresh secrets (printed never; refused if it exists), and a made-up PostgreSQL to connect to
 # as host demo-db, database shop, account reader, password demo-reader (published; production refuses demo-db):
 deploy/setup.sh --demo && docker compose -f deploy/docker-compose.yml --profile demo up --build
+# ...then the demo's account and workspace, with that connection in it, for "Try the demo" on the sign-in page:
+docker compose -f deploy/docker-compose.yml exec api gtf-admin make-demo --owner you@example.com --demo-db
 # Back up a Docker Compose installation, and restore one into an installation that holds nothing:
 deploy/backup.sh /path/to/a/new/folder
 deploy/restore.sh /path/to/the/backup

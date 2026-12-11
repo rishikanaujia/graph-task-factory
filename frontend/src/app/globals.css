@@ -600,6 +600,49 @@ textarea {
   margin-top: 4px;
 }
 
+/* The sign-in form with what is offered beside it, such as the demo. */
+.sign-in-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+/* "Forgot your password?", at the end of the password's row. */
+.sign-in-form .forgot {
+  margin-top: -10px;
+  text-align: right;
+}
+
+/* "Try the demo", under the sign-in form. */
+.demo-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 24px;
+  border-top: 1px solid var(--faint);
+}
+
+.demo-offer h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.demo-offer .secondary {
+  height: 46px;
+}
+
+/* What was done, said in a box: "a link has been sent". */
+.notice-box {
+  padding: 14px 16px;
+  border: 1px solid var(--ok);
+  border-radius: var(--radius);
+  background: var(--ok-soft);
+  color: var(--ink);
+}
+
 .sign-in-foot {
   text-align: center;
 }

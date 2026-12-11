@@ -17,9 +17,9 @@ from datetime import datetime
 from fastapi import APIRouter, Response
 
 from graph_task_factory.dal.models import Invitation, Membership, User
-from graph_task_factory.server import access, invitations, people
+from graph_task_factory.server import access, demo, invitations, people
 from graph_task_factory.server.access import Role
-from graph_task_factory.server.deps import DbDep, UserDep
+from graph_task_factory.server.deps import DbDep, SettingsDep, UserDep
 from graph_task_factory.server.errors import ApiError, ErrorResponse, not_found
 from graph_task_factory.server.identity import now
 from graph_task_factory.server.routes.schemas import InvitationOut, MemberList, MemberOut, MemberRoleRequest
@@ -100,11 +100,14 @@ def change_role(workspace_id: str, user_id: str, body: MemberRoleRequest, db: Db
 
 
 @router.delete("/{user_id}", status_code=204, responses=_CHANGE)
-def remove(workspace_id: str, user_id: str, db: DbDep, user: UserDep) -> Response:
-    """Take a member out of the workspace. Owners remove anyone; any member may take themselves out."""
+def remove(workspace_id: str, user_id: str, db: DbDep, user: UserDep, settings: SettingsDep) -> Response:
+    """Take a member out of the workspace. Owners remove anyone; any member may take themselves out, except
+    the demo account, which everyone trying the demo shares."""
     workspace, wanted = _id(workspace_id), _id(user_id)
     # Leaving needs no more than being a member; removing someone else needs an owner.
     access.membership(db, user, workspace, Role.VIEWER if wanted == user.id else Role.OWNER)
+    if wanted == user.id and demo.is_demo(settings, user.email):
+        raise ApiError(403, "demo_cannot_leave", "The demo account cannot leave its workspace.")
     found = people.member(db, workspace, wanted)
     if found is None:
         raise not_found()

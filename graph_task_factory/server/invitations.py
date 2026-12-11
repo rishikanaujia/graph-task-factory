@@ -14,8 +14,10 @@ guesser nothing. Such attempts are counted against the caller's address with
 failed sign-ins, and past the same limit they are refused before the token is
 looked at.
 
-The product sends no mail. An invitation proves that a person was given a link
-by an owner, not that they own the address. That is the trust the owner chose.
+An invitation is not sent by mail. It proves that a person was given a link by
+an owner, not that they own the address. That is the trust the owner chose.
+Where links by email are on (docs/product/R16.md), the address's real owner can
+take such an account back by resetting its password.
 
 Each change adds its audit entry to the same session. Nothing here commits.
 """

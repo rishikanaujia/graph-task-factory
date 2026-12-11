@@ -49,6 +49,17 @@ x-api: &api
     GTF_RUN_MAX_TASKS: ${GTF_RUN_MAX_TASKS:-50}
     # The label on every cost and price. Nothing is converted.
     GTF_CURRENCY: ${GTF_CURRENCY:-USD}
+    # "Try the demo", signing up, and links sent by email (docs/product/R15.md, R16.md). Off unless set.
+    GTF_DEMO_ACCOUNT: ${GTF_DEMO_ACCOUNT:-}
+    GTF_SIGN_UP: ${GTF_SIGN_UP:-closed}
+    GTF_SIGN_UP_LIMIT: ${GTF_SIGN_UP_LIMIT:-1}
+    GTF_EMAIL_LINKS: ${GTF_EMAIL_LINKS:-off}
+    GTF_EMAIL_LINK_MINUTES: ${GTF_EMAIL_LINK_MINUTES:-60}
+
+# What every worker is given beside the API's settings: the private key, which the API never is.
+x-worker-environment: &worker-environment
+  <<: *api-environment
+  GTF_SECRETS_PRIVATE_KEY: ${GTF_SECRETS_PRIVATE_KEY:-}
 
 services:
   db:
@@ -143,9 +154,16 @@ services:
       # Short jobs only: a person is waiting for each. Builds go to the builder.
       - --queues=celery
       - --hostname=worker@%h
-    environment: &worker-environment
-      <<: *api-environment
-      GTF_SECRETS_PRIVATE_KEY: ${GTF_SECRETS_PRIVATE_KEY:-}
+    environment:
+      <<: *worker-environment
+      # The mail server, for links sent by email. Only this worker sends mail, and only it is given the
+      # mail server's password: not the API, the builder, the runner or the reader.
+      GTF_SMTP_HOST: ${GTF_SMTP_HOST:-}
+      GTF_SMTP_PORT: ${GTF_SMTP_PORT:-465}
+      GTF_SMTP_SECURITY: ${GTF_SMTP_SECURITY:-tls}
+      GTF_SMTP_USER: ${GTF_SMTP_USER:-}
+      GTF_SMTP_PASSWORD: ${GTF_SMTP_PASSWORD:-}
+      GTF_MAIL_FROM: ${GTF_MAIL_FROM:-}
     # Lets a connection name a database on the machine running Docker as host.docker.internal,
     # on Linux as on Docker Desktop. It still has to be listed in GTF_ALLOWED_DATABASE_HOSTS.
     extra_hosts:

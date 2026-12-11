@@ -138,8 +138,10 @@ To try it, with a made-up database to connect to (the connection's settings are 
 deploy/setup.sh --demo     # writes deploy/.env with fresh secrets, and prints none of them
 docker compose -f deploy/docker-compose.yml --profile demo up --build
 docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
-docker compose -f deploy/docker-compose.yml exec api gtf-admin create-workspace --name Demo --owner you@example.com
+docker compose -f deploy/docker-compose.yml exec api gtf-admin make-demo --owner you@example.com --demo-db
 ```
+
+Then open `http://localhost:3000` and press "Try the demo" under the sign-in form: a workspace with the made-up database already connected, and no password to type. An installation can also let people sign up and reset a forgotten password by a link sent by email; both are off by default ([docs/RUNNING.md](docs/RUNNING.md#signing-up-and-a-forgotten-password-by-email)).
 
 Running it for other people (TLS, backups, upgrades) is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and what a security review of it found is in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 

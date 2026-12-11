@@ -29,10 +29,12 @@ For trying the product on one machine (docs/product/R12.md). `deploy/setup.sh` w
 deploy/setup.sh --demo
 docker compose -f deploy/docker-compose.yml --profile demo up --build
 docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
-docker compose -f deploy/docker-compose.yml exec api gtf-admin create-workspace --name Demo --owner you@example.com
+docker compose -f deploy/docker-compose.yml exec api gtf-admin make-demo --owner you@example.com --demo-db
 ```
 
-Open `http://localhost:3000`, sign in, and add a connection:
+`make-demo` makes the account "Try the demo" signs in as (`GTF_DEMO_ACCOUNT`, which `setup.sh --demo` set to `demo@example.com`), a workspace "Demo" that you own and it edits, with the connection below already in it, and a spending ceiling of 1 a month (docs/product/R15.md). Open `http://localhost:3000`: under the sign-in form, "Try the demo" signs in to that workspace with no password. Its spending has a ceiling, and with a limit a model with no price cannot be used, so set a price for each model the runner offers (`gtf-admin set-price`, below) before the demo can generate tasks.
+
+To add the demo database's connection by hand instead, in a workspace of your own:
 
 | Field | Value |
 |---|---|
@@ -69,7 +71,7 @@ docker compose -f deploy/docker-compose.yml up
 
 Without the keys the application starts and works, and refuses to save a connection. `GET /api/health` says whether a key is set (`sealing_ready`) and whether the queue answers (`queue_ready`).
 
-Then make the first account and its workspace. There is no sign-up page: the first account is made by whoever runs the installation, and after that an owner invites people from Settings, Members, with a link to send them.
+Then make the first account and its workspace. The first account is made by whoever runs the installation; after that an owner invites people from Settings, Members, with a link to send them. Signing up, and choosing a new password by a link sent by email, are off unless the installation turns them on (below).
 
 ```bash
 docker compose -f deploy/docker-compose.yml exec api gtf-admin create-user --email you@example.com --name "You"
@@ -89,6 +91,25 @@ docker compose -f deploy/docker-compose.yml exec api gtf-admin set-price --provi
 docker compose -f deploy/docker-compose.yml exec api gtf-admin prices
 docker compose -f deploy/docker-compose.yml exec api gtf-admin --help
 ```
+
+### Signing up, and a forgotten password, by email
+
+Off by default (docs/product/R16.md). In `deploy/.env`, with a mail server that takes TLS:
+
+```bash
+GTF_EMAIL_LINKS=on        # "Forgot your password?" on the sign-in page, and links sent by email
+GTF_SIGN_UP=open          # "Create one": anyone can sign up, and gets a workspace of their own
+GTF_SIGN_UP_LIMIT=1       # that workspace's monthly limit and ceiling, in GTF_CURRENCY
+GTF_SMTP_HOST=smtp.example.com
+GTF_SMTP_PORT=465
+GTF_SMTP_SECURITY=tls     # or starttls, usually on port 587
+GTF_SMTP_USER=no-reply@example.com
+GTF_SMTP_PASSWORD=...     # given to the worker that runs short jobs, and no other service
+GTF_MAIL_FROM=no-reply@example.com
+GTF_PUBLIC_ORIGIN=https://tasks.example.com   # every link starts with it
+```
+
+Restart (`up -d`). A link is sent by the worker; `docker compose -f deploy/docker-compose.yml logs worker` says for each request whether a link, a note or nothing was sent, and the kind of failure if the mail server refused, never its words. A workspace made by signing up has a limit that its owner can lower and only `gtf-admin set-ceiling --workspace <id> --amount <n>` can raise; with a limit, a model with no price cannot be used, so set prices first.
 
 ### Connecting to a database
 

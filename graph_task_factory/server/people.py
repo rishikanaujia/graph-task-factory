@@ -24,6 +24,11 @@ from graph_task_factory.utils import secrets
 _UNSEEN = re.compile("[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
 
 
+def unseen_in(name: str) -> bool:
+    """Whether a name holds a line break, a control character or a mark that turns the order of text round."""
+    return _UNSEEN.search(name) is not None
+
+
 class PeopleError(Exception):
     """A change that was refused. The message says why, for the person who asked."""
 
@@ -80,20 +85,27 @@ def disable_user(db: Db, *, email: str, at: datetime, actor: User | None = None)
 
 
 def set_password(
-    db: Db, *, email: str, password: str, min_length: int, at: datetime, actor: User | None = None
+    db: Db,
+    *,
+    email: str,
+    password: str,
+    min_length: int,
+    at: datetime,
+    actor: User | None = None,
+    by_themselves: bool = False,
 ) -> User:
     """Give a person a new password and end every session they have.
 
-    For a person who has forgotten theirs. The product sends no mail and so has
-    no way to prove who is asking; whoever runs the installation does, and does
-    this for them.
+    For a person who has forgotten theirs: by the admin command, or by a link
+    sent to their address (docs/product/R16.md). `by_themselves` is for the
+    second: the entry then names them as who did it, and not the admin command.
     """
     user = _user(db, email)
     if len(password) < min_length:
         raise PeopleError(f"A password needs at least {min_length} characters")
     user.password_hash = secrets.hash_password(password)
     db.execute(delete(Session).where(Session.user_id == user.id))
-    audit.record(db, at=at, actor=actor, action="user.password_set", target=user.email)
+    audit.record(db, at=at, actor=user if by_themselves else actor, action="user.password_set", target=user.email)
     return user
 
 

@@ -17,6 +17,7 @@ from graph_task_factory.utils.jobs import QUEUE_URL_ENV
 from graph_task_factory.utils.money import CURRENCY_ENV, DEFAULT_CURRENCY, currency_label
 from graph_task_factory.utils.production import DEVELOPMENT, environment_of
 from graph_task_factory.utils.sealing import PRIVATE_KEY_ENV, PUBLIC_KEY_ENV
+from graph_task_factory.workers.mail import MailError, MailSettings
 
 DATA_DIR_ENV = "GTF_DATA_DIR"
 
@@ -47,6 +48,9 @@ class WorkerSettings:
     environment: str = DEVELOPMENT
     # What the API seals with. Not needed to open anything: in production it is checked to be this key's pair.
     secrets_public_key: str = ""
+    # Sending links by email (docs/product/R16.md). Only the short-jobs worker is given the mail server's
+    # password; on any other worker these settings are off or empty.
+    mail: MailSettings = MailSettings()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> WorkerSettings:
@@ -65,6 +69,7 @@ class WorkerSettings:
                 currency=currency_label(env.get(CURRENCY_ENV, "")),
                 environment=environment_of(env),
                 secrets_public_key=env.get(PUBLIC_KEY_ENV, "").strip(),
+                mail=MailSettings.from_env(env),
             )
-        except ValueError as e:
+        except (ValueError, MailError) as e:
             raise SettingsError(str(e)) from e

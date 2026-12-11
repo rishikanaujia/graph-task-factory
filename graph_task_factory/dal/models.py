@@ -715,6 +715,49 @@ class Invitation(Base):
     withdrawn_at: Mapped[datetime | None] = _time(nullable=True)
 
 
+class EmailLink(Base):
+    """A request for a link by email: to sign up, or to reset a password (docs/product/R16.md).
+
+    The API records the request and nothing more, the same for every address.
+    The worker decides what to send: a link, a note that an account exists, or
+    nothing; it makes the link's token, keeps only its hash here, and puts the
+    token in the mail and nowhere else. A link is used once, ends at a set
+    time, and is replaced by a later one for the same address and purpose.
+    """
+
+    __tablename__ = "email_links"
+    __table_args__ = (
+        CheckConstraint("kind IN ('sign_up', 'reset')", name="kind"),
+        CheckConstraint("outcome IS NULL OR outcome IN ('link', 'notice', 'nothing')", name="outcome"),
+        Index("ix_email_links_email_created_at", "email", "created_at"),
+        Index("ix_email_links_address_created_at", "address", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    kind: Mapped[str] = mapped_column(Text)
+    # As addresses are kept: trimmed and lower-case.
+    email: Mapped[str] = mapped_column(Text)
+    # The name a person signing up gave. Empty for a reset.
+    name: Mapped[str] = mapped_column(Text, default="")
+    # The caller's address it was asked from, as failed sign-ins count it.
+    address: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _time()
+    expires_at: Mapped[datetime] = _time()
+    # Set once, by the worker that takes the request up: a request is decided once.
+    claimed_at: Mapped[datetime | None] = _time(nullable=True)
+    # What the worker decided to send. None until it has decided.
+    outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Only with a link. Unique, so that a token names one request.
+    token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    sent_at: Mapped[datetime | None] = _time(nullable=True)
+    failed_at: Mapped[datetime | None] = _time(nullable=True)
+    # Why it was not sent: a kind of failure, or the limit. Never the mail server's words.
+    failure: Mapped[str] = mapped_column(Text, default="")
+    used_at: Mapped[datetime | None] = _time(nullable=True)
+    # When a later link for the same address and purpose took its place.
+    replaced_at: Mapped[datetime | None] = _time(nullable=True)
+
+
 class ModelOffer(Base):
     """What one provider offers, as the installation's runner last listed it: model names, or why none.
 
@@ -1073,9 +1116,17 @@ class WorkspaceCostSettings(Base):
     """A workspace's monthly limit on what model work may cost. A workspace with no row, or no amount, has none."""
 
     __tablename__ = "workspace_cost_settings"
-    __table_args__ = (CheckConstraint("monthly_limit IS NULL OR monthly_limit >= 0", name="not_negative"),)
+    __table_args__ = (
+        CheckConstraint("monthly_limit IS NULL OR monthly_limit >= 0", name="not_negative"),
+        # With a ceiling there is always a limit, and it is no higher (docs/product/R15.md).
+        CheckConstraint(
+            "ceiling IS NULL OR (monthly_limit IS NOT NULL AND monthly_limit <= ceiling)", name="under_the_ceiling"
+        ),
+    )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
     monthly_limit: Mapped[Any | None] = mapped_column(Numeric(18, 6), nullable=True)
+    # The highest the limit may be set by an owner; set only by whoever runs the installation. None: no ceiling.
+    ceiling: Mapped[Any | None] = mapped_column(Numeric(18, 6), nullable=True)
     changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     changed_at: Mapped[datetime] = _time()

@@ -1297,6 +1297,17 @@
             "title": "By Model",
             "type": "array"
           },
+          "ceiling": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ceiling"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -1351,6 +1362,7 @@
           "spent",
           "limit",
           "limit_reached",
+          "ceiling",
           "by_kind",
           "by_model",
           "earlier",
@@ -2496,6 +2508,22 @@
         "title": "EvaluationTaskOut",
         "type": "object"
       },
+      "ForgotRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ForgotRequest",
+        "type": "object"
+      },
       "FreezeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3541,6 +3569,109 @@
           "reason"
         ],
         "title": "LeftOutOut",
+        "type": "object"
+      },
+      "LinkAsked": {
+        "additionalProperties": false,
+        "description": "The one answer to asking for a link, whatever the address: it says nothing about whether it has an\naccount.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "LinkAsked",
+        "type": "object"
+      },
+      "LinkFor": {
+        "additionalProperties": false,
+        "description": "What a link is for, for the page that opens it.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "email",
+          "expires_at"
+        ],
+        "title": "LinkFor",
+        "type": "object"
+      },
+      "LinkLookRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 2000,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "LinkLookRequest",
+        "type": "object"
+      },
+      "LinkUseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 2000,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "LinkUseRequest",
+        "type": "object"
+      },
+      "LinkUsed": {
+        "additionalProperties": false,
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id"
+          }
+        },
+        "required": [
+          "user",
+          "workspace_id"
+        ],
+        "title": "LinkUsed",
         "type": "object"
       },
       "ListedTable": {
@@ -5382,6 +5513,31 @@
         "title": "SearchResult",
         "type": "object"
       },
+      "SignInOptions": {
+        "additionalProperties": false,
+        "description": "What the sign-in page offers on this installation (docs/product/R15.md, R16.md). No address, no secret.",
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "reset": {
+            "title": "Reset",
+            "type": "boolean"
+          },
+          "sign_up": {
+            "title": "Sign Up",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "demo",
+          "sign_up",
+          "reset"
+        ],
+        "title": "SignInOptions",
+        "type": "object"
+      },
       "SignInRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5402,6 +5558,29 @@
           "password"
         ],
         "title": "SignInRequest",
+        "type": "object"
+      },
+      "SignUpRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "name"
+        ],
+        "title": "SignUpRequest",
         "type": "object"
       },
       "SignedIn": {
@@ -8053,6 +8232,306 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/auth/demo": {
+      "post": {
+        "description": "Start a session as the demo account. No password is asked for or given.",
+        "operationId": "try_the_demo_api_auth_demo_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Try The Demo",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/auth/forgot": {
+      "post": {
+        "description": "Ask for a link to choose a new password with. The answer is the same whether or not there is an account.",
+        "operationId": "forgot_api_auth_forgot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAsked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Forgot",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/auth/link/look": {
+      "post": {
+        "description": "What a link is for. Changes nothing.",
+        "operationId": "look_at_link_api_auth_link_look_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkLookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkFor"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Look At Link",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/auth/link/use": {
+      "post": {
+        "description": "Choose a password by a link: make the account and its workspace, or set a new password and end every\nsession. The person is then signed in.",
+        "operationId": "use_link_api_auth_link_use_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkUseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkUsed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Use Link",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/auth/options": {
+      "get": {
+        "description": "What the sign-in page offers here: the demo, signing up, resetting a password.",
+        "operationId": "options_api_auth_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Options",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/auth/sign-in": {
       "post": {
         "description": "Check an email address and password, and start a session held in a cookie.",
@@ -8135,6 +8614,78 @@
           }
         },
         "summary": "Sign Out",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/auth/sign-up": {
+      "post": {
+        "description": "Ask for a link to sign up with. The answer is the same whether or not the address has an account.",
+        "operationId": "sign_up_api_auth_sign_up_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAsked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Sign Up",
         "tags": [
           "identity"
         ]
@@ -12760,7 +13311,7 @@
     },
     "/api/workspaces/{workspace_id}/members/{user_id}": {
       "delete": {
-        "description": "Take a member out of the workspace. Owners remove anyone; any member may take themselves out.",
+        "description": "Take a member out of the workspace. Owners remove anyone; any member may take themselves out, except\nthe demo account, which everyone trying the demo shares.",
         "operationId": "remove_api_workspaces__workspace_id__members__user_id__delete",
         "parameters": [
           {

@@ -23,6 +23,7 @@ const COST = {
   spent: SPENT,
   limit: "5.00",
   limit_reached: false,
+  ceiling: null,
   by_kind: [
     { ...SPENT, kind: "run", requests: 38, cost: "3.50" },
     { ...SPENT, kind: "edit", requests: 3, cost: "0.28" },
@@ -140,6 +141,14 @@ describe("the Cost page", () => {
     await userEvent.type(field, "plenty");
     await userEvent.click(screen.getByRole("button", { name: "Set limit" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A monthly limit must be a number");
+  });
+
+  it("says the ceiling, and offers no way to remove the limit under one", async () => {
+    answers[`GET ${URL}`] = answer(200, { ...COST, limit: "1.00", ceiling: "1.00" });
+    open();
+    expect(await screen.findByText(/It can be at most 1.00 USD a month, and cannot be removed\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set limit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove limit" })).not.toBeInTheDocument();
   });
 
   it("gives everyone else the figures and the limit to read, and nothing to change", async () => {

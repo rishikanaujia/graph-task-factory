@@ -38,11 +38,16 @@ CHECK_DATA = "gtf.check_data"
 # Lists again what each provider offers, for an owner who asked. Its argument is ignored: it is about no record.
 REFRESH_MODELS = "gtf.refresh_models"
 
+# Carries one argument: the id of a row of `email_links`: decide what to send, and send it.
+SEND_EMAIL_LINK = "gtf.send_email_link"
+
 # Celery's own default queue, for short jobs; the builder's; and the runner's.
 SHORT_QUEUE, BUILD_QUEUE, RUN_QUEUE = "celery", "builds", "runs"
 
 QUEUES = {
     TEST_CONNECTION: SHORT_QUEUE,
+    # Short, and someone is waiting for the mail. Only the short-jobs worker is given the mail server's password.
+    SEND_EMAIL_LINK: SHORT_QUEUE,
     BUILD_GRAPH: BUILD_QUEUE,
     REMOVE_STORES: BUILD_QUEUE,
     RUN_TASKS: RUN_QUEUE,

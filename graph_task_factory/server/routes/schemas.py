@@ -63,6 +63,61 @@ class SignedIn(_Out):
     user: Account
 
 
+class SignInOptions(_Out):
+    """What the sign-in page offers on this installation (docs/product/R15.md, R16.md). No address, no secret."""
+
+    # "Try the demo": a press signs in as the demo account.
+    demo: bool
+    # Signing up by a link sent by email.
+    sign_up: bool
+    # Choosing a new password by a link sent by email.
+    reset: bool
+
+
+class SignUpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=1, max_length=320)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class ForgotRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=1, max_length=320)
+
+
+class LinkAsked(_Out):
+    """The one answer to asking for a link, whatever the address: it says nothing about whether it has an
+    account."""
+
+    message: str
+
+
+class LinkLookRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(max_length=_FIELD)
+
+
+class LinkFor(_Out):
+    """What a link is for, for the page that opens it."""
+
+    # sign_up or reset.
+    kind: str
+    email: str
+    expires_at: datetime
+
+
+class LinkUseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(max_length=_FIELD)
+    password: str = Field(min_length=1)
+
+
+class LinkUsed(_Out):
+    user: Account
+    # The workspace a sign-up made, to open next; None for a reset.
+    workspace_id: uuid.UUID | None
+
+
 class Health(_Out):
     status: str
     # Whether a key for sealing connection passwords is set, and whether the job queue answers.
@@ -649,6 +704,9 @@ class CostOut(_Out):
     # None when the workspace has no limit.
     limit: str | None
     limit_reached: bool
+    # The highest an owner may set the limit, as text; None when there is no ceiling. Set by whoever runs
+    # the installation (docs/product/R15.md).
+    ceiling: str | None
     by_kind: list[CostByKindOut]
     by_model: list[CostByModelOut]
     # Earlier months that had any work, latest first.

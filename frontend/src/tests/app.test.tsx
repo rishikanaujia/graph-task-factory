@@ -303,3 +303,46 @@ describe("the section a page belongs to", () => {
     expect(sectionOf(["connections", "c-1", "runs", "r-1"])).toBe("runs");
   });
 });
+
+describe("what the sign-in page offers", () => {
+  beforeEach(() => {
+    answers["GET /api/me"] = failure(401, "not_signed_in", "Sign in to continue.");
+  });
+
+  it("offers nothing beside signing in when the installation offers nothing", async () => {
+    answers["GET /api/auth/options"] = answer(200, { demo: false, sign_up: false, reset: false });
+    open(<SignIn />);
+    expect(await screen.findByText("Accounts are made by the person who runs this installation.")).toBeInTheDocument();
+    for (const name of ["Forgot your password?", "Create one"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: "Try the demo" })).not.toBeInTheDocument();
+  });
+
+  it("offers signing up, a forgotten password and the demo when the installation does", async () => {
+    answers["GET /api/auth/options"] = answer(200, { demo: true, sign_up: true, reset: true });
+    open(<SignIn />);
+    expect(await screen.findByRole("link", { name: "Create one" })).toHaveAttribute("href", "/sign-up");
+    expect(screen.getByRole("link", { name: "Forgot your password?" })).toHaveAttribute("href", "/forgot-password");
+    expect(screen.getByRole("button", { name: "Try the demo" })).toBeInTheDocument();
+  });
+
+  it("signs in as the demo with one press, sending no password", async () => {
+    answers["GET /api/auth/options"] = answer(200, { demo: true, sign_up: false, reset: false });
+    answers["POST /api/auth/demo"] = answer(200, { user: { id: "u-9", email: "demo@example.com", name: "Demo" } });
+    open(<SignIn />);
+    answers["GET /api/me"] = answer(200, { user: ADA, workspaces: [ANALYTICS] });
+    await userEvent.click(await screen.findByRole("button", { name: "Try the demo" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(calls.find((c) => c.path === "/api/auth/demo")).toMatchObject({ method: "POST", body: undefined });
+  });
+
+  it("shows why the demo cannot be used", async () => {
+    answers["GET /api/auth/options"] = answer(200, { demo: true, sign_up: false, reset: false });
+    answers["POST /api/auth/demo"] = failure(503, "demo_unavailable", "The demo is not available at the moment.");
+    open(<SignIn />);
+    await userEvent.click(await screen.findByRole("button", { name: "Try the demo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The demo is not available at the moment.");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+});

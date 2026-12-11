@@ -14,7 +14,8 @@ from graph_task_factory.dal import accounts
 from graph_task_factory.dal.db import URL_ENV, DatabaseNotConfigured, make_engine, make_session_factory
 from graph_task_factory.utils import production, sealing
 from graph_task_factory.utils.addresses import ALLOWED_HOSTS_ENV
-from graph_task_factory.utils.jobs import BUILD_QUEUE, QUEUE_URL_ENV, RUN_QUEUE
+from graph_task_factory.utils.email_links import EMAIL_LINKS_ENV
+from graph_task_factory.utils.jobs import BUILD_QUEUE, QUEUE_URL_ENV, RUN_QUEUE, SHORT_QUEUE
 from graph_task_factory.workers.settings import DATA_DIR_ENV, WorkerSettings
 
 WORKER, READER = "The worker", "The reader"
@@ -68,9 +69,27 @@ def worker_findings(settings: WorkerSettings, queues: set[str] | None = None, ga
         found += production.plain_address_finding(
             gateway, GATEWAY_ENV, "the gateway's key, and the names and values sent to models,"
         )
+    found += mail_findings(settings, queues)
     needs_folder = bool(queues and queues & DATA_QUEUES)
     if settings.data_dir is not None or needs_folder:
         found += production.folder_findings(settings.data_dir, DATA_DIR_ENV, writes=True)
+    return found
+
+
+def mail_findings(settings: WorkerSettings, queues: set[str] | None) -> list[str]:
+    """With links sent by email turned on, the short-jobs worker must be able to send them, and a link must
+    lead to an address served over TLS (docs/product/R16.md). Names settings, never a value."""
+    mail = settings.mail
+    if not mail.on or not queues or SHORT_QUEUE not in queues:
+        return []
+    found = [
+        f"{name} is not set: with {EMAIL_LINKS_ENV}=on this worker sends the links, and could not."
+        for name in mail.missing()
+    ]
+    if mail.password:
+        found += production.secret_finding("The mail server's password, in GTF_SMTP_PASSWORD", mail.password)
+    if not mail.public_origin.startswith("https://"):
+        found.append("GTF_PUBLIC_ORIGIN is not https: every link sent by email would carry its token in the clear.")
     return found
 
 

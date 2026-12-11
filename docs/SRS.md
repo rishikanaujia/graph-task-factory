@@ -169,6 +169,9 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | ACC-4 | An owner invites people by a link | M | 1 |
 | ACC-5 | Failed sign-ins are counted and further attempts refused; if they cannot be counted, sign-in is refused | M | 1 |
 | ACC-6 | A member creates API tokens for use from a script | S | 3 |
+| ACC-7 | A person can sign up with an email address they prove is theirs, when the installation allows it, and is given a workspace of their own whose spending has a ceiling | S | 1 |
+| ACC-8 | A person who forgot their password can choose a new one by a link sent to their address; their sessions end | S | 1 |
+| ACC-9 | An installation can offer a demo account, signed in to with one press and no password shown, only while its spending has a ceiling | S | 1 |
 
 ## 10. Connections, scopes and the graph in the application (APP)
 

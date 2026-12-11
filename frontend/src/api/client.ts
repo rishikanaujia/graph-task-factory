@@ -55,6 +55,10 @@ export type MemberList = components["schemas"]["MemberList"];
 export type Invitation = components["schemas"]["InvitationOut"];
 export type InvitationMade = components["schemas"]["InvitationMade"];
 export type InvitationFor = components["schemas"]["InvitationFor"];
+export type SignInOptions = components["schemas"]["SignInOptions"];
+export type LinkAsked = components["schemas"]["LinkAsked"];
+export type LinkFor = components["schemas"]["LinkFor"];
+export type LinkUsed = components["schemas"]["LinkUsed"];
 export type InvitationAccepted = components["schemas"]["InvitationAccepted"];
 export type Evaluation = components["schemas"]["EvaluationOut"];
 export type EvaluationDetail = components["schemas"]["EvaluationDetailOut"];
@@ -138,6 +142,17 @@ export const api = {
   signIn: (email: string, password: string) =>
     request<components["schemas"]["SignedIn"]>("POST", "/api/auth/sign-in", { email, password }),
   signOut: () => request<void>("POST", "/api/auth/sign-out"),
+  /** What the sign-in page offers here: the demo, signing up, resetting a password. */
+  signInOptions: () => request<SignInOptions>("GET", "/api/auth/options"),
+  /** Sign in as the demo account. No password is sent or received. */
+  tryTheDemo: () => request<components["schemas"]["SignedIn"]>("POST", "/api/auth/demo"),
+  /** Ask for a link to sign up with. The answer is the same whatever the address. */
+  signUp: (email: string, name: string) => request<LinkAsked>("POST", "/api/auth/sign-up", { email, name }),
+  /** Ask for a link to choose a new password with. The answer is the same whatever the address. */
+  forgotPassword: (email: string) => request<LinkAsked>("POST", "/api/auth/forgot", { email }),
+  lookAtLink: (token: string) => request<LinkFor>("POST", "/api/auth/link/look", { token }),
+  useLink: (token: string, password: string) =>
+    request<LinkUsed>("POST", "/api/auth/link/use", { token, password }),
   connections: (workspace: string) =>
     request<components["schemas"]["ConnectionList"]>("GET", `${connections(workspace)}`).then((r) => r.connections),
   connection: (workspace: string, id: string) => request<Connection>("GET", `${connections(workspace)}/${encodeURIComponent(id)}`),

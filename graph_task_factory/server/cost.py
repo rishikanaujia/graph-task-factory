@@ -94,6 +94,8 @@ class View:
     month: str
     spent: cost.Spent
     limit: Decimal | None
+    # The highest an owner may set the limit, set by whoever runs the installation; None: no ceiling.
+    ceiling: Decimal | None
     by_kind: list[tuple[str, cost.Spent]]
     by_model: list[tuple[str, str, cost.Spent]]
     earlier: list[tuple[str, cost.Spent]]
@@ -114,6 +116,7 @@ def view(db: Db, workspace_id: uuid.UUID, at: datetime) -> View:
         month=f"{start:%Y-%m}",
         spent=cost.spent(db, workspace_id, start, end),
         limit=cost.limit_of(db, workspace_id),
+        ceiling=cost.ceiling_of(db, workspace_id),
         by_kind=[(key[0], s) for key, s in cost.by(db, workspace_id, start, end, UsageLine.kind)],
         by_model=[
             (key[0], key[1], s) for key, s in cost.by(db, workspace_id, start, end, UsageLine.provider, UsageLine.model)

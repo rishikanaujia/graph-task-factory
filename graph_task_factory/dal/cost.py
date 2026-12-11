@@ -266,16 +266,44 @@ def limit_of(db: Session, workspace_id: uuid.UUID) -> Decimal | None:
     return Decimal(held.monthly_limit) if held is not None and held.monthly_limit is not None else None
 
 
+def ceiling_of(db: Session, workspace_id: uuid.UUID) -> Decimal | None:
+    """The highest the workspace's limit may be set, or None when it has no ceiling (docs/product/R15.md)."""
+    held = db.get(WorkspaceCostSettings, workspace_id)
+    return Decimal(held.ceiling) if held is not None and held.ceiling is not None else None
+
+
 def set_limit(
     db: Session, workspace_id: uuid.UUID, limit: object | None, by: uuid.UUID | None, at: datetime
 ) -> Decimal | None:
-    """Set the workspace's monthly limit, or remove it with None. Raises `CostError` for one that is not an amount."""
+    """Set the workspace's monthly limit, or remove it with None. Raises `CostError` for one that is not an
+    amount, and for one above the workspace's ceiling or no limit when it has a ceiling."""
     value = amount(limit, "A monthly limit") if limit is not None else None
+    ceiling = ceiling_of(db, workspace_id)
+    if ceiling is not None and (value is None or value > ceiling):
+        raise CostError(
+            f"This workspace's limit can be at most {said(ceiling)}, and cannot be removed. "
+            "Whoever runs this installation can raise that."
+        )
     held = db.get(WorkspaceCostSettings, workspace_id)
     if held is None:
         held = WorkspaceCostSettings(workspace_id=workspace_id, changed_at=at)
         db.add(held)
     held.monthly_limit, held.changed_by, held.changed_at = value, by, at
+    db.flush()
+    return value
+
+
+def set_ceiling(db: Session, workspace_id: uuid.UUID, ceiling: object | None, at: datetime) -> Decimal | None:
+    """Set the workspace's ceiling, or remove it with None; only whoever runs the installation does. A limit
+    above the ceiling, or no limit, becomes the ceiling. Raises `CostError` for one that is not an amount."""
+    value = amount(ceiling, "A ceiling") if ceiling is not None else None
+    held = db.get(WorkspaceCostSettings, workspace_id)
+    if held is None:
+        held = WorkspaceCostSettings(workspace_id=workspace_id, changed_at=at)
+        db.add(held)
+    if value is not None and (held.monthly_limit is None or Decimal(held.monthly_limit) > value):
+        held.monthly_limit, held.changed_by, held.changed_at = value, None, at
+    held.ceiling = value
     db.flush()
     return value
 

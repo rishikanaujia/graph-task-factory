@@ -87,6 +87,7 @@ def test_with_demo_it_allows_the_demo_database_and_gives_it_a_password(tmp_path:
     assert done.returncode == 0, done.stderr
     settings = _settings(deploy / ".env")
     assert settings["GTF_ALLOWED_DATABASE_HOSTS"] == "demo-db"
+    assert settings["GTF_DEMO_ACCOUNT"] == "demo@example.com"
     assert re.fullmatch(r"[0-9a-f]{48}", settings["GTF_DEMO_DB_PASSWORD"])
     assert settings["GTF_DEMO_DB_PASSWORD"] not in done.stdout + done.stderr
     assert "--profile demo" in done.stdout

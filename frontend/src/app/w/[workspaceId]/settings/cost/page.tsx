@@ -103,7 +103,7 @@ function Limit({ cost, workspaceId, onSaved }: { cost: Cost; workspaceId: string
         <button type="submit" className="primary" disabled={busy}>
           Set limit
         </button>
-        {cost.limit !== null ? (
+        {cost.limit !== null && cost.ceiling === null ? (
           <button type="button" className="secondary destructive" disabled={busy} onClick={() => void save(null)}>
             Remove limit
           </button>
@@ -173,6 +173,12 @@ export default function CostPage() {
       ) : null}
 
       <h3>The monthly limit</h3>
+      {cost.ceiling !== null ? (
+        <p className="muted">
+          It can be at most {cost.ceiling} {cost.currency} a month, and cannot be removed. Whoever runs this
+          installation can raise that.
+        </p>
+      ) : null}
       {isOwner ? (
         <Limit cost={cost} workspaceId={workspaceId} onSaved={setSaved} />
       ) : (

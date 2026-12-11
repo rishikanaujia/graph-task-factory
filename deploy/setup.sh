@@ -66,6 +66,7 @@ done
 if [ "$demo" = 1 ]; then
   set_value GTF_DEMO_DB_PASSWORD "$(openssl rand -hex 24)"
   set_value GTF_ALLOWED_DATABASE_HOSTS demo-db
+  set_value GTF_DEMO_ACCOUNT demo@example.com
 fi
 
 # The key pair: made by the application itself, in its image, which Compose builds with the settings above.
@@ -86,7 +87,7 @@ echo "setup: wrote $env_file, readable by you only, with: ${filled[*]}"
 echo "setup: no model is set. To generate tasks, add a provider and its key there; see docs/RUNNING.md."
 if [ "$demo" = 1 ]; then
   echo "setup: next, docker compose -f deploy/docker-compose.yml --profile demo up --build"
-  echo "setup: then make your account, and connect to demo-db as docs/RUNNING.md says."
+  echo "setup: then make your account, and the demo's account and workspace, as docs/RUNNING.md says."
 else
   echo "setup: next, docker compose -f deploy/docker-compose.yml up --build"
 fi

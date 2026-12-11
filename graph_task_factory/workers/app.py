@@ -40,6 +40,7 @@ from graph_task_factory.utils.jobs import (
     REFRESH_MODELS,
     REMOVE_STORES,
     RUN_TASKS,
+    SEND_EMAIL_LINK,
     TEST_CONNECTION,
 )
 from graph_task_factory.workers.builds import run_build, run_removals
@@ -47,7 +48,9 @@ from graph_task_factory.workers.connection_tests import run_connection_test
 from graph_task_factory.workers.data_checks import follow_build, run_data_check
 from graph_task_factory.workers.edits import check_edit
 from graph_task_factory.workers.edits import clients_of as edit_clients_of
+from graph_task_factory.workers.email_links import send_link
 from graph_task_factory.workers.evaluations import run_evaluation, solvers_of
+from graph_task_factory.workers.mail import SMTP_TIMEOUT
 from graph_task_factory.workers.runs import clients_of, report_models, report_offers, run_run
 from graph_task_factory.workers.settings import WorkerSettings
 
@@ -68,12 +71,13 @@ def make_app(
     check_options: dict[str, Any] | None = None,
     model_settings: ModelSettings | None = None,
     offer_options: dict[str, Any] | None = None,
+    mail_options: dict[str, Any] | None = None,
     **test_options: Any,
 ) -> Celery:
     """The application for `settings`.
 
     `session_factory`, `build_options`, `run_options`, `evaluation_options`, `edit_options`, `check_options`,
-    `model_settings`, `offer_options` and `test_options` are replaced in tests.
+    `model_settings`, `offer_options`, `mail_options` and `test_options` are replaced in tests.
     """
     app = Celery("gtf-workers", broker=settings.queue_url)
     app.conf.update(
@@ -132,6 +136,11 @@ def make_app(
     @app.task(name=CHECK_DATA, shared=False)
     def check_data(check_id: str) -> None:
         run_data_check(sessions(), uuid.UUID(check_id), settings, **(check_options or {}))
+
+    # A mail is sent within the mail server's timeout, with room for the database on either side.
+    @app.task(name=SEND_EMAIL_LINK, shared=False, time_limit=SMTP_TIMEOUT * 3 + _GRACE)
+    def send_email_link(link_id: str) -> None:
+        send_link(sessions(), uuid.UUID(link_id), settings.mail, **(mail_options or {}))
 
     @app.task(name=REMOVE_STORES, shared=False, time_limit=short)
     def remove_stores(connection_id: str) -> None:
