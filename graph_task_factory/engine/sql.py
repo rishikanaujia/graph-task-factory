@@ -520,6 +520,26 @@ def conditions(reading: Reading) -> set[Condition]:
     return found
 
 
+def count_floors(tree: exp.Expression) -> set[int]:
+    """Every least count a HAVING keeps groups by: `COUNT(*) >= n`, written either way round, or `COUNT(*) > m`,
+    which keeps the same groups as `>= m + 1`, since a count is a whole number. Used to see that an outline's
+    floor on its groups is really there (docs/product/R17.md)."""
+    found: set[int] = set()
+    for having in tree.find_all(exp.Having):
+        for node in having.find_all(exp.GTE, exp.GT, exp.LTE, exp.LT):
+            left, right = node.left, node.right
+            # `n <= COUNT(*)` is `COUNT(*) >= n`.
+            flipped = isinstance(node, exp.LTE | exp.LT)
+            counted, bound = (right, left) if flipped else (left, right)
+            if not (isinstance(counted, exp.Count) and isinstance(counted.this, exp.Star)):
+                continue
+            if not (isinstance(bound, exp.Literal) and bound.is_int):
+                continue
+            n = int(bound.this)
+            found.add(n + 1 if isinstance(node, exp.GT | exp.LT) else n)
+    return found
+
+
 @dataclass(frozen=True)
 class Clause:
     """One condition of a WHERE or HAVING that could be taken out, or one value of a list in one."""

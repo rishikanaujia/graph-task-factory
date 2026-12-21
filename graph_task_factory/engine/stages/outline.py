@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import random
 import re
+import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -103,14 +104,31 @@ class OutlineFilter(_Model):
         return f"Filter {where} = '{self.value}' ({self.rows:,} rows)."
 
 
+# What a group's rows are summed up by: a count of them, or one of these of a measure. A minimum and a maximum are
+# not changed by a row a join repeats, so check 7's rule for totals leaves them out (docs/product/R17.md).
+AGGREGATES = ("sum", "avg", "min", "max")
+
+
+class OutlineMeasure(_Model):
+    """A second figure for each group: "count", or one of `AGGREGATES` of `measure`."""
+
+    function: str
+    measure: tuple[str, str] | None = None
+
+
 class OutlineReturn(_Model):
     # Columns listed (filter, join) or grouped by (aggregate, ranking), as (table, column).
     columns: tuple[tuple[str, str], ...]
-    # For aggregate and ranking: "count", or "sum" / "avg" of `measure`.
+    # For aggregate and ranking: "count", or one of `AGGREGATES` of `measure`. A ranking orders by it.
     function: str | None = None
     measure: tuple[str, str] | None = None
     # For ranking: how many groups to keep.
     limit: int | None = None
+    # For aggregate and ranking, each optional (docs/product/R17.md); an outline stored before reads with neither.
+    # A second figure for each group, returned beside the first.
+    second: OutlineMeasure | None = None
+    # Only the groups of at least this many rows: HAVING COUNT(*) >= at_least.
+    at_least: int | None = None
 
 
 class Facets(_Model):
@@ -128,6 +146,9 @@ class Facets(_Model):
     # these were counted read as one filter or none, of no such kind (docs/product/R17.md).
     filters: int = 0
     lists_or_exclusions: int = 0
+    # Whether each group has a second figure, and whether groups are kept by their count (docs/product/R17.md).
+    second_measure: bool = False
+    keeps_groups: bool = False
 
 
 class Outline(_Model):
@@ -167,10 +188,22 @@ class Outline(_Model):
             if self.each_once:
                 parts.append(f"List each once (SELECT DISTINCT): a join repeats them once for each row of {self.root}.")
         else:
-            what = "a count of rows" if r.function == "count" else f"the {r.function} of {r.measure[0]}.{r.measure[1]}"
+            what = _figure(r.function, r.measure)
+            also = f", with {_figure(r.second.function, r.second.measure)}," if r.second else ""
             top = f"the {r.limit} highest groups by " if r.limit else ""
-            parts.append(f"Return {top}{what} for each {cols}.")
+            parts.append(f"Return {top}{what}{also} for each {cols}.")
+            if r.at_least is not None:
+                parts.append(
+                    f"Keep only the groups of at least {r.at_least} rows: HAVING COUNT(*) >= {r.at_least}, "
+                    "counted after the filters."
+                )
         return " ".join(parts)
+
+
+def _figure(function: str | None, measure: tuple[str, str] | None) -> str:
+    return (
+        "a count of rows" if function == "count" or measure is None else f"the {function} of {measure[0]}.{measure[1]}"
+    )
 
 
 @dataclass(frozen=True)
@@ -196,6 +229,10 @@ class OutlineOptions:
     max_filters: int = 3
     # A list of values holds two or three: enough to be a list, few enough to say in a question.
     max_list_values: int = 3
+    # How often an aggregate or ranking outline has a second figure for each group, and keeps groups by their
+    # count. Both guesses, to be set by what is measured on BEAVER's warehouse (docs/product/R17.md).
+    second_measure_share: float = 0.3
+    keep_groups_share: float = 0.25
     seed: int = 7
     # Attempts made per outline wanted before giving up on the rest.
     attempts_per_outline: int = 40
@@ -227,24 +264,39 @@ def spelling(value: str) -> str:
     return "code" if len(v) <= 12 and _CODE.match(v) and not v.isalpha() or (v.isupper() and len(v) <= 4) else "words"
 
 
-def difficulty(joins: int, ambiguity: int, code: bool, filters: int = 1, lists_or_exclusions: int = 0) -> str:
+def difficulty(
+    joins: int,
+    ambiguity: int,
+    code: bool,
+    filters: int = 1,
+    lists_or_exclusions: int = 0,
+    second_measure: bool = False,
+    keeps_groups: bool = False,
+) -> str:
     """Easy, medium or hard from what the graph says: one point per join, one
     when a filtered value is in more than three columns, one for a code, one for
-    each filter past the first, and one for each list of values or value left
-    out. The points for filters are a guess until measured on BEAVER's warehouse
-    (docs/product/R17.md); with one plain filter they add nothing."""
+    each filter past the first, one for each list of values or value left out,
+    one for a second figure per group and one for keeping groups by their count.
+    The points added by docs/product/R17.md are a guess until measured on
+    BEAVER's warehouse; an outline with none of them scores as before."""
     points = joins + (1 if ambiguity > 3 else 0) + (1 if code else 0) + max(0, filters - 1) + lists_or_exclusions
+    points += int(second_measure) + int(keeps_groups)
     return "easy" if points <= 1 else "medium" if points == 2 else "hard"
 
 
 def signature(
-    shape: Shape, tables: tuple[str, ...], joins: tuple[OutlineJoin, ...], filters: tuple[OutlineFilter, ...]
+    shape: Shape,
+    tables: tuple[str, ...],
+    joins: tuple[OutlineJoin, ...],
+    filters: tuple[OutlineFilter, ...],
+    keeps_groups: bool = False,
 ) -> str:
     """What makes two outlines the same task underneath (GEN-7).
 
     A list of values or a value left out is named with its column, so that it is not a duplicate of a plain
     filter on that column. A plain filter and a flag are both one value compared with equals, and are named
-    by the column alone, as before there were kinds: an earlier proposal or task keeps its signature.
+    by the column alone, as before there were kinds: an earlier proposal or task keeps its signature. Keeping
+    groups by their count is named too, and only when it is there, for the same reason.
     """
 
     def named(f: OutlineFilter) -> str:
@@ -257,6 +309,8 @@ def signature(
         ";".join(sorted(f"{j.from_table}.{j.from_column}={j.to_table}.{j.to_column}" for j in joins)),
         ";".join(sorted(named(f) for f in filters)),
     ]
+    if keeps_groups:
+        parts.append("having")
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:12]
 
 
@@ -466,6 +520,23 @@ def _filter_on(
     return made(kind, [rng.choice(fitting)])
 
 
+# A floor of one row keeps every group, so it says nothing.
+_LEAST_FLOOR = 2
+
+
+def _count_floor(values: list[tuple[str, int]]) -> int | None:
+    """The median of the rows each of a group column's values has in the graph, as the least count a group keeps
+    (docs/product/R17.md). It is drawn only on an outline with no filter, grouped on the root's own column, where
+    the graph's counts are the groups' counts: then the floor keeps at least half the groups. The graph holds no
+    totals, so a floor on a total is never drawn. None when the column has fewer than two values, when the median
+    is below `_LEAST_FLOOR`, or when it would keep every group, which check 6 refuses."""
+    if len(values) < 2:
+        return None
+    counts = [n for _, n in values]
+    floor = int(statistics.median_low(counts))
+    return floor if floor >= _LEAST_FLOOR and floor > min(counts) else None
+
+
 def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, rng: random.Random) -> Outline | str:
     """One outline of `shape` starting at `root`, or the reason it could not be drawn."""
     # Where the table has joins to follow, follow at least one: a task across
@@ -475,7 +546,11 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     if shape is Shape.JOIN and not joins:
         return "no trusted join leads from the table"
 
-    filters = tuple(_filters(graph, tables, joins, options, rng))
+    # A floor on groups' counts is drawn only with no filter, decided before any is drawn: the graph's count of
+    # each value is a group's count only before filters, and with them a floor kept no group in 17 of 21 outlines
+    # measured on the shipped sample (docs/product/R17.md).
+    floor_wanted = shape in (Shape.AGGREGATE, Shape.RANKING) and rng.random() < options.keep_groups_share
+    filters = () if floor_wanted else tuple(_filters(graph, tables, joins, options, rng))
     if shape is Shape.FILTER and not filters:
         return "no value to filter on"
 
@@ -495,19 +570,33 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
         groups = [f for f in groups if not any((f.table, f.column) == (x.table, x.column) for x in filters)]
         if not groups:
             return "no column to group by"
+        if floor_wanted:
+            # The counts the graph holds are the root's own: group on its column where it has one.
+            groups = [f for f in groups if f.table == root] or groups
         group = rng.choice(groups)
         # The measure is taken on the root, whose rows no join multiplies.
         measures = graph.measures(root)
         if measures and rng.random() < 0.6:
             measure = rng.choice(measures)
-            function, target = rng.choice(["sum", "avg"]), (measure.table, measure.column)
+            function, target = rng.choice(AGGREGATES), (measure.table, measure.column)
         else:
             function, target = "count", None
+        second = None
+        if measures and rng.random() < options.second_measure_share:
+            others = [("count", None)] + [(fn, (m.table, m.column)) for m in measures for fn in AGGREGATES]
+            others = [o for o in others if o != (function, target)]
+            picked_fn, picked_on = rng.choice(others)
+            second = OutlineMeasure(function=picked_fn, measure=picked_on)
+        at_least = None
+        if floor_wanted and group.table == root:
+            at_least = _count_floor(graph.values(group.table, group.column))
         returns = OutlineReturn(
             columns=((group.table, group.column),),
             function=function,
             measure=target,
             limit=options.ranking_limit if shape is Shape.RANKING else None,
+            second=second,
+            at_least=at_least,
         )
 
     # Every joined table must be needed: by a filter, by what is returned, or on the way to one that is.
@@ -526,6 +615,7 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     ambiguity = max((f.homes for f in final_filters), default=0)
     code = any(f.spelling == "code" for f in final_filters)
     varied = sum(1 for f in final_filters if f.kind in (FilterKind.ONE_OF, FilterKind.NOT))
+    second, keeps = returns.second is not None, returns.at_least is not None
     return Outline(
         shape=shape,
         root=root,
@@ -538,11 +628,13 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
             value_ambiguity=ambiguity,
             code_spelling=code,
             shape=shape,
-            difficulty=difficulty(len(final_joins), ambiguity, code, len(final_filters), varied),
+            difficulty=difficulty(len(final_joins), ambiguity, code, len(final_filters), varied, second, keeps),
             filters=len(final_filters),
             lists_or_exclusions=varied,
+            second_measure=second,
+            keeps_groups=keeps,
         ),
-        signature=signature(shape, used_tables, final_joins, final_filters),
+        signature=signature(shape, used_tables, final_joins, final_filters, keeps),
     )
 
 

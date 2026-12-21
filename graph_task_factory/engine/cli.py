@@ -439,6 +439,10 @@ def _print_outline(number: int, outline: Outline) -> None:
     if f.lists_or_exclusions:
         n = f.lists_or_exclusions
         hard.append("1 list or exclusion" if n == 1 else f"{n} lists or exclusions")
+    if f.second_measure:
+        hard.append("two figures per group")
+    if f.keeps_groups:
+        hard.append("groups kept by their count")
     print(f"{number:>3}. [{outline.shape.value}, {f.difficulty}: {', '.join(hard)}]")
     print(f"     {outline.describe()}")
 

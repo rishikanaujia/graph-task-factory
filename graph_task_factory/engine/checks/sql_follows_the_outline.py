@@ -10,8 +10,9 @@ has written a different task, whose facets nobody measured.
 A plain filter or a flag is `column = 'value'` (or the value among an `IN`
 list, as before there were kinds); a list of values is an `IN` holding exactly
 the outline's values, so that check 6 can take each one out; a value left out
-is `column <> 'value'`, `NOT column = 'value'` or `column NOT IN ('value')`
-(docs/product/R17.md).
+is `column <> 'value'`, `NOT column = 'value'` or `column NOT IN ('value')`.
+An outline that keeps only the groups of at least n rows needs
+`HAVING COUNT(*) >= n` (docs/product/R17.md).
 
 A task with no outline (edited by a person, or validated again from its
 package) has nothing to follow, and passes.
@@ -64,6 +65,17 @@ def check(draft: Draft, context: Context) -> CheckResult:
             passed=False,
             detail=f"The SQL does not apply the outline's filter {said}, with the stored values exactly as given.",
             data={"missing_filters": [f"{f.table}.{f.column}" for f in absent]},
+        )
+    floor = outline.returns.at_least
+    if floor is not None and floor not in sql.count_floors(tree):
+        return CheckResult(
+            name=NAME,
+            passed=False,
+            detail=(
+                f"The SQL does not keep only the groups of at least {floor} rows, as the outline does: "
+                f"HAVING COUNT(*) >= {floor}."
+            ),
+            data={"missing_floor": floor},
         )
     n = len(outline.filters)
     return CheckResult(

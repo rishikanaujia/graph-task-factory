@@ -69,7 +69,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
-| GEN-1 | A task outline is drawn from the graph by code: tables, joins, filters on stored values, what is returned, a shape. A filter is a column equal to a value, equal to one of a few values, not equal to a value (beside another filter), or one side of a flag (a column with exactly two values); an outline holds up to a set number of filters. What is returned is columns to list, or per group a count, sum, average, minimum or maximum of up to two measures, with groups kept only where their count reaches a threshold read from the graph (docs/product/R17.md) | M | 0 |
+| GEN-1 | A task outline is drawn from the graph by code: tables, joins, filters on stored values, what is returned, a shape. A filter is a column equal to a value, equal to one of a few values, not equal to a value (beside another filter), or one side of a flag (a column with exactly two values); an outline holds up to a set number of filters. What is returned is columns to list, or per group a count, sum, average, minimum or maximum of up to two measures, with groups kept only where their count reaches a threshold read from the graph, on an outline with no filter, where the graph's counts are the groups' (docs/product/R17.md) | M | 0 |
 | GEN-2 | Only joins that are declared, confirmed, recorded, or inferred above a confidence floor are used in an outline | M | 0 |
 | GEN-3 | A rejected join is never used | M | 1 |
 | GEN-4 | Outlines are drawn to meet a run's requested number, shapes and difficulty, and to spread over the scope | M | 0 |

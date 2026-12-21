@@ -120,7 +120,7 @@ A proposal starts as an **outline** drawn from the graph, with no model involved
 
 - a connected set of one to a few tables, linked by usable `JOINS` edges;
 - zero or more filters, up to three by default, each on a column of its own and of one kind: the column equal to one of its stored values; equal to one of two or three of them (`IN`); not equal to one (`<>`), only beside another filter; or one side of a **flag**, a column whose values in the graph are exactly two, where the question says what the flag means and never its stored value. No filter is drawn that another already decides: an outline filters on at most one of a family of columns the graph links by shared values, and none on a table whose join column it filters (docs/product/R17.md);
-- what is returned: columns to list, or a measure to aggregate and what to group by;
+- what is returned: columns to list, or what to group by and, for each group, a count of its rows or the sum, average, minimum or maximum of a measure, with a second such figure beside it in some outlines. An outline with no filter, grouped on a column of its root, may keep only the groups of at least as many rows as the median of the graph's counts for that column's values, and only where that leaves a group out (`HAVING COUNT(*) >= n`); with a filter, the graph's counts are not the groups' (docs/product/R17.md);
 - a **shape**: lookup, filter, join, aggregate, ranking, comparison. Filter, join, aggregate and ranking are drawn so far.
 
 An outline has a **root**: the table it is about. Joins are followed only from the many side to the unique side, so the root's rows are never multiplied and a total taken over it is not inflated. Joins with no unique side are not used unless asked for. A measure is a numeric column of the root that is a quantity; a number that only labels something (a code, a level, a year) is not totalled or averaged. Every joined table must be needed by a filter or by what is returned. A column marked as personal data is never filtered on, listed or grouped by.
@@ -136,6 +136,7 @@ Outlines are drawn to spread over the schema and over the **facets** that make a
 | Spelling | Whether the stored value is abbreviated, truncated or a code |
 | Lookup | Whether the filter needs a `DESCRIBES` pair or a lookup table |
 | Filters | How many filters, and how many of them are a list of values or a value left out (docs/product/R17.md) |
+| Figures | Whether each group has a second figure, and whether groups are kept by their count (docs/product/R17.md) |
 | Shape | Aggregation, ranking, nesting |
 
 A model (the **designer**) is then given an outline and the notes on its tables, and returns the intent as a person would have it: what someone would want to know that this outline answers. It may refuse an outline as something nobody would ask.
@@ -162,7 +163,7 @@ A task is accepted only if all of these pass. Each is decided by running code.
 | 6 | `every_clause_matters`: removing any one filter, join, or value of a list of values changes the result | Nothing in the SQL is decoration, and each condition can be tested for |
 | 7 | `joins_are_sound`: every join is one the graph accepts, no aggregate is inflated by a join that repeats rows, and no list repeats a row because of a join | The SQL does not answer a different question by accident |
 | 8 | `solvers_agree`: independent solver runs, given only the question and the scope's schema, return the reference result; and no rival result is reached by more than one of them | The question is answerable, and is not read two ways |
-| 9 | `sql_follows_the_outline`: the SQL reads exactly the outline's tables and applies each of its filters, of its kind, with its stored values | The task is the one that was drawn, so its difficulty and its place in the graph are true of it |
+| 9 | `sql_follows_the_outline`: the SQL reads exactly the outline's tables and applies each of its filters, of its kind, with its stored values, and the outline's floor on groups' counts | The task is the one that was drawn, so its difficulty and its place in the graph are true of it |
 
 Checks 1 to 7 and 9 are deterministic: the same task gives the same outcome every time. They run in this order, stopping at the first that fails: 1, 5, 2, 9, 7, 3, 4, 6. The cheap ones that need no query come first, and each later check relies on the earlier ones. Check 9 was added in slice E7, when a run showed an author changing an outline's grouping and adding a filter of its own: the SQL was valid, and no longer the task whose facets had been measured.
 

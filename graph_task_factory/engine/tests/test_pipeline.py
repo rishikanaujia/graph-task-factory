@@ -45,9 +45,15 @@ def sql_for(outline: Outline) -> str:
     r = outline.returns
     if outline.shape in (Shape.FILTER, Shape.JOIN):
         return f"SELECT DISTINCT {select} FROM {outline.root} {joins}{tail}"
-    total = "COUNT(*)" if r.function == "count" else f"{r.function.upper()}({r.measure[0]}.{r.measure[1]})"
-    text = f"SELECT {select}, {total} AS total FROM {outline.root} {joins}{tail} GROUP BY {select}"
+    total = figure_for(r.function, r.measure)
+    also = f", {figure_for(r.second.function, r.second.measure)} AS also" if r.second else ""
+    having = f" HAVING COUNT(*) >= {r.at_least}" if r.at_least is not None else ""
+    text = f"SELECT {select}, {total} AS total{also} FROM {outline.root} {joins}{tail} GROUP BY {select}{having}"
     return f"{text} ORDER BY total DESC, {select} LIMIT {r.limit}" if r.limit else text
+
+
+def figure_for(function: str | None, measure: tuple[str, str] | None) -> str:
+    return "COUNT(*)" if function == "count" or measure is None else f"{function.upper()}({measure[0]}.{measure[1]})"
 
 
 def condition_for(f: OutlineFilter) -> str:

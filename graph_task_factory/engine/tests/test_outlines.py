@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -111,12 +112,15 @@ def test_personal_data_is_never_filtered_on_listed_or_grouped_by(sales_store: Pa
 
 
 def test_a_number_that_labels_is_not_measured(sales_store: Path) -> None:
-    """Totals and averages are taken of the amount, on the table the outline is about; never of a code."""
+    """Totals, averages, minimums and maximums are taken of the amount, on the table the outline is about; never
+    of a code."""
     measured = {o.returns.measure for o in _draw(sales_store, count=40).outlines if o.returns.measure}
     assert measured == {("orders", "amount")}
     for o in _draw(sales_store, count=40).outlines:
         if o.returns.measure:
-            assert o.returns.measure[0] == o.root and o.returns.function in ("sum", "avg")
+            assert o.returns.measure[0] == o.root and o.returns.function in O.AGGREGATES
+        if o.returns.second and o.returns.second.measure:
+            assert o.returns.second.measure == ("orders", "amount")
 
 
 def test_a_table_with_no_joins_still_gets_single_table_outlines(sales_store: Path) -> None:
@@ -173,8 +177,15 @@ def test_facets_are_read_from_the_outline(sales_store: Path) -> None:
         assert f.code_spelling == any(x.spelling == "code" for x in o.filters)
         assert f.filters == len(o.filters)
         assert f.lists_or_exclusions == sum(1 for x in o.filters if x.kind in (O.FilterKind.ONE_OF, O.FilterKind.NOT))
+        assert f.second_measure == (o.returns.second is not None) and f.keeps_groups == (o.returns.at_least is not None)
         assert f.difficulty == O.difficulty(
-            f.joins, f.value_ambiguity, f.code_spelling, f.filters, f.lists_or_exclusions
+            f.joins,
+            f.value_ambiguity,
+            f.code_spelling,
+            f.filters,
+            f.lists_or_exclusions,
+            f.second_measure,
+            f.keeps_groups,
         )
 
 
@@ -290,6 +301,80 @@ def test_difficulty_counts_extra_filters_and_lists_or_exclusions() -> None:
     assert O.difficulty(0, 1, False, 1, 0) == O.difficulty(0, 1, False) == "easy"
     assert O.difficulty(0, 1, False, 2, 0) == "easy" and O.difficulty(0, 1, False, 2, 1) == "medium"
     assert O.difficulty(1, 1, False, 3, 1) == "hard"
+
+
+def test_aggregates_take_a_minimum_a_maximum_and_a_second_figure_on_the_root(sales_store: Path) -> None:
+    """Every function is drawn; a second figure is another function or another measure than the first, and both
+    are taken on the root, whose rows no join repeats (docs/product/R17.md)."""
+    outlines = _draw(sales_store, count=200, shapes=(Shape.AGGREGATE, Shape.RANKING)).outlines
+    assert {o.returns.function for o in outlines} == {"count", *O.AGGREGATES}
+    seconds = [o for o in outlines if o.returns.second is not None]
+    assert seconds and all(o.facets.second_measure for o in seconds)
+    for o in seconds:
+        first, second = (o.returns.function, o.returns.measure), (o.returns.second.function, o.returns.second.measure)
+        assert first != second
+        assert all(m is None or m[0] == o.root for _, m in (first, second))
+        assert ", with the " in o.describe() or ", with a count of rows," in o.describe()
+    assert not _draw(sales_store, count=60, second_measure_share=0.0).outlines[0].returns.second
+
+
+def test_groups_are_kept_by_the_median_count_only_with_no_filter_and_grouped_on_the_root(tmp_path: Path) -> None:
+    """The floor is the median of the rows each value of the group column has in the graph, and is drawn only on
+    the root's own column and with no filter, where those are the groups' counts; it always leaves a group out.
+    Drawn from the shipped sample, whose groups differ in size: in the tests' sales database every group of a
+    column is the same size, and no floor can leave one out."""
+    store_path = tmp_path / "shop.store"
+    shutil.copytree(Path(__file__).resolve().parents[3] / "examples" / "shop.store", store_path)
+    outlines = _draw(store_path, count=200, shapes=(Shape.AGGREGATE, Shape.RANKING), keep_groups_share=1.0).outlines
+    kept = [o for o in outlines if o.returns.at_least is not None]
+    assert kept and all(o.facets.keeps_groups for o in kept)
+    with GraphStore.open(store_path) as store:
+        for o in kept:
+            table, column = o.returns.columns[0]
+            assert table == o.root
+            counts = sorted(n for _, n in store.values_of(table, column))
+            assert o.returns.at_least == counts[(len(counts) - 1) // 2] > counts[0]
+            assert not o.filters and o.tables == (o.root,)
+            assert f"HAVING COUNT(*) >= {o.returns.at_least}" in o.describe()
+    assert all(o.returns.columns[0][0] == o.root for o in kept)
+    assert not any(o.returns.at_least for o in _draw(store_path, count=60, keep_groups_share=0.0).outlines)
+
+
+def test_a_floor_is_the_median_and_none_where_it_would_keep_every_group() -> None:
+    """The lower median, so the floor is a count a value has; none for one value, a floor of one row, or a floor
+    every group reaches."""
+    assert O._count_floor([("a", 9), ("b", 4), ("c", 2), ("d", 1)]) == 2
+    assert O._count_floor([("a", 9), ("b", 4), ("c", 2)]) == 4
+    assert O._count_floor([("a", 9)]) is None and O._count_floor([("a", 1), ("b", 1), ("c", 5)]) is None
+    assert O._count_floor([("a", 200), ("b", 200), ("c", 200)]) is None
+
+
+def test_keeping_groups_by_count_is_in_the_signature_and_an_outline_without_keeps_its_own() -> None:
+    """A floor makes another task; with none, the signature is what it was before this slice, so a stored
+    proposal or task still matches its own."""
+    filters = (O.OutlineFilter(table="t", column="c", value="v", rows=5, homes=1, spelling="words"),)
+    plain = O.signature(Shape.AGGREGATE, ("t",), (), filters)
+    assert O.signature(Shape.AGGREGATE, ("t",), (), filters, keeps_groups=False) == plain
+    assert O.signature(Shape.AGGREGATE, ("t",), (), filters, keeps_groups=True) != plain
+
+
+def test_returns_stored_before_there_were_two_figures_or_floors_read_as_they_were() -> None:
+    """A proposal stored before reads with no second figure and no floor, and is described as it was (GEN-15)."""
+    r = O.OutlineReturn.model_validate(
+        {"columns": [["orders", "channel"]], "function": "sum", "measure": ["orders", "amount"], "limit": None}
+    )
+    assert r.second is None and r.at_least is None
+    facets = O.Facets.model_validate(
+        {"joins": 0, "value_ambiguity": 1, "code_spelling": True, "shape": "aggregate", "difficulty": "easy"}
+    )
+    assert not facets.second_measure and not facets.keeps_groups
+
+
+def test_difficulty_counts_a_second_figure_and_a_floor() -> None:
+    """One point each; without them the difficulty is what it was."""
+    assert O.difficulty(1, 1, False, 1, 0, False, False) == O.difficulty(1, 1, False) == "easy"
+    assert O.difficulty(1, 1, False, 1, 0, True, False) == "medium"
+    assert O.difficulty(1, 1, False, 1, 0, True, True) == "hard"
 
 
 # ---------------------------------------------------------------- the designer

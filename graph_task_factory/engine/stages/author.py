@@ -43,6 +43,8 @@ The SQL:
 column <> 'value'.
 - For a flag, the question says what the flag means ("offered in the fall"), never its stored value.
 - Join only on the column pairs given. Add no other table.
+- Return every figure the outline names for each group, the first one first.
+- When the outline keeps only the groups of at least N rows, write HAVING COUNT(*) >= N, with N as given.
 - When the outline keeps "the N highest", ORDER BY the total descending and add a second ORDER BY column so the
   order is fixed, then LIMIT N.
 - Use no function that reads the clock or gives a random number."""
