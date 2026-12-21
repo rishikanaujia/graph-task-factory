@@ -56,7 +56,8 @@ class Solved(BaseModel):
 
 def tables_to_show(store: GraphStore, outline: Outline, limit: int = TABLES_SHOWN) -> list[str]:
     """The task's tables and distractors, in a fixed order that does not give the task's tables away."""
-    return tables_among_distractors(store, list(outline.tables), [f.value for f in outline.filters], limit)
+    values = [v for f in outline.filters for v in f.compared]
+    return tables_among_distractors(store, list(outline.tables), values, limit)
 
 
 def tables_among_distractors(

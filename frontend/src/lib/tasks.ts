@@ -116,6 +116,23 @@ export function facetValue(value: unknown): string {
   return cellText(value).text;
 }
 
+const FILTER_KINDS: Record<string, string> = {
+  equals: "Equals",
+  one_of: "One of",
+  not: "Left out",
+  flag: "Flag",
+};
+
+/** How an outline's filter compares its column (docs/product/R17.md). A package from before kinds is "equals". */
+export function filterKind(kind: string | null | undefined): string {
+  return FILTER_KINDS[kind ?? "equals"] ?? kind ?? "Equals";
+}
+
+/** The stored values a filter compares with: a list's every value; for a flag or any other, its one value. */
+export function filterValues(filter: { kind?: string | null; value: string; others?: string[] | null }): string {
+  return filter.kind === "one_of" ? [filter.value, ...(filter.others ?? [])].join(", ") : filter.value;
+}
+
 /** Hand a downloaded file to the browser to keep. The address made for it is let go straight after. */
 export function save(file: Download): void {
   const address = URL.createObjectURL(file.blob);

@@ -436,7 +436,7 @@ class Run(Base):
     status: Mapped[str] = mapped_column(Text, default="queued")
     # "proposing" until the proposals are stored, then "working".
     stage: Mapped[str] = mapped_column(Text, default="proposing")
-    # What was asked for: count, shapes, max_joins, repairs.
+    # What was asked for: count, shapes, max_joins, repairs; max_filters when given (docs/product/R17.md).
     asked: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # The same seed, graph and options draw the same outlines, so a run that carries on draws what it drew.
     seed: Mapped[int] = mapped_column(Integer)

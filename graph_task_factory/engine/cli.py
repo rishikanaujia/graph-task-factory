@@ -148,6 +148,7 @@ def _parser() -> argparse.ArgumentParser:
         help=f"Shapes to draw, separated by commas: {', '.join(s.value for s in Shape)}",
     )
     propose.add_argument("--max-joins", type=int, default=3)
+    propose.add_argument("--max-filters", type=int, default=3, help="Most filters in one outline (default 3)")
     propose.add_argument(
         "--allow-many-to-many",
         action="store_true",
@@ -162,6 +163,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--seed", type=int, default=7)
     run.add_argument("--repairs", type=int, default=2, help="Times a refused task goes back to the author")
     run.add_argument("--max-joins", type=int, default=3)
+    run.add_argument("--max-filters", type=int, default=3, help="Most filters in one outline (default 3)")
     run.add_argument("--out", type=Path, default=None, help="Folder for the run's output (default: runs/<time>)")
 
     validate = commands.add_parser("validate", help="Check a task package again, against the database as it is now.")
@@ -432,6 +434,11 @@ def _print_outline(number: int, outline: Outline) -> None:
         hard.append(f"a value held by {f.value_ambiguity} columns")
     if f.code_spelling:
         hard.append("a value stored as a code")
+    if f.filters > 1:
+        hard.append(f"{f.filters} filters")
+    if f.lists_or_exclusions:
+        n = f.lists_or_exclusions
+        hard.append("1 list or exclusion" if n == 1 else f"{n} lists or exclusions")
     print(f"{number:>3}. [{outline.shape.value}, {f.difficulty}: {', '.join(hard)}]")
     print(f"     {outline.describe()}")
 
@@ -447,6 +454,7 @@ def _propose(args: argparse.Namespace) -> int:
         shapes=shapes,
         seed=args.seed,
         max_joins=args.max_joins,
+        max_filters=args.max_filters,
         allow_many_to_many=args.allow_many_to_many,
     )
     with GraphStore.open(args.store) as store:
@@ -596,7 +604,10 @@ def _run(args: argparse.Namespace) -> int:
     solver = client_for(settings.for_role(Role.SOLVER), settings)
     describer = client_for(settings.for_role(Role.DESCRIBER), settings)
     options = pipeline.RunOptions(
-        outlines=OutlineOptions(count=args.count, seed=args.seed, max_joins=args.max_joins), repairs=args.repairs
+        outlines=OutlineOptions(
+            count=args.count, seed=args.seed, max_joins=args.max_joins, max_filters=args.max_filters
+        ),
+        repairs=args.repairs,
     )
     with GraphStore.open(args.store) as store, connect(_settings(args)) as connector:
         source = store.source()

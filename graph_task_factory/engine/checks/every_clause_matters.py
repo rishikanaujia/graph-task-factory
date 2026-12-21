@@ -4,7 +4,8 @@ Proves nothing in the SQL is decoration, and that each condition can be tested
 for. Each condition of a WHERE or HAVING is removed in turn and the query run
 again: if the result is the same without it, the condition does nothing on this
 data, and a solver that leaves it out could not be told apart from one that
-keeps it.
+keeps it. So is each value of a list of values (`IN`, `NOT IN`): a value whose
+removal changes nothing is decoration too (VAL-6, docs/product/R17.md).
 
 Joins are judged differently, because taking a join out of a query usually
 leaves SQL that cannot run: a table that is joined must be read by something
@@ -20,7 +21,8 @@ from graph_task_factory.engine.compare import same_result
 from graph_task_factory.engine.errors import ConnectorError, SqlError
 
 NAME = "every_clause_matters"
-# The most conditions checked one by one. A task a person would ask has a handful; each costs a query.
+# The most conditions, and values of lists, checked one by one. A task a person would ask has a handful; each
+# costs a query.
 MAX_CONDITIONS = 40
 
 
@@ -61,8 +63,8 @@ def check(draft: Draft, context: Context) -> CheckResult:
         return CheckResult(
             name=NAME,
             passed=False,
-            detail=f"The SQL has {len(clauses)} conditions joined by AND; at most {MAX_CONDITIONS} are checked one "
-            "by one. Write it with fewer.",
+            detail=f"The SQL has {len(clauses)} conditions joined by AND and values of lists in them; at most "
+            f"{MAX_CONDITIONS} are checked one by one. Write it with fewer.",
         )
     cap = context.limits.max_result_rows
     try:
@@ -80,9 +82,12 @@ def check(draft: Draft, context: Context) -> CheckResult:
                 return CheckResult(
                     name=NAME,
                     passed=False,
-                    detail=f"Removing the condition {clause.text} does not change the result, so it does nothing "
-                    "here. Remove it, or choose a condition that matters.",
-                    data={"idle_condition": clause.text},
+                    detail=f"Removing {clause.said()} does not change the result, so it does nothing here. "
+                    "Remove it, or choose one that matters.",
+                    data={
+                        "idle_condition": clause.of or clause.text,
+                        **({"idle_value": clause.text} if clause.of else {}),
+                    },
                 )
     except ConnectorError as e:
         return CheckResult(name=NAME, passed=False, detail=f"The query did not run: {e}")

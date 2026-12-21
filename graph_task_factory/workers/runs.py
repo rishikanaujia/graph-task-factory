@@ -157,6 +157,9 @@ def options_for(run: Run) -> pipeline.RunOptions:
         count=int(asked["count"]),
         shapes=tuple(Shape(s) for s in asked["shapes"]),
         max_joins=int(asked["max_joins"]),
+        # The start form does not ask it yet, and a run from before there were several filters did not record it:
+        # either draws with the engine's default (docs/product/R17.md).
+        max_filters=int(asked.get("max_filters", OutlineOptions.max_filters)),
         seed=run.seed,
     )
     return pipeline.RunOptions(

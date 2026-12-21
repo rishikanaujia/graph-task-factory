@@ -87,6 +87,10 @@ class OutlineFilterView(_Lenient):
     # The value exactly as stored.
     value: str
     rows: int | None = None
+    # equals, one_of, not or flag (docs/product/R17.md); a package written before there were kinds is equals.
+    kind: str = "equals"
+    # one_of: the list's other values. flag: the column's other value.
+    others: list[str] = []
 
 
 class OutlineReturnView(_Lenient):

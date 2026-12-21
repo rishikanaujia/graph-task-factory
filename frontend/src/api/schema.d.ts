@@ -3240,6 +3240,16 @@ export interface components {
         OutlineFilterView: {
             /** Column */
             column: string;
+            /**
+             * Kind
+             * @default equals
+             */
+            kind: string;
+            /**
+             * Others
+             * @default []
+             */
+            others: string[];
             /** Rows */
             rows?: number | null;
             /** Table */

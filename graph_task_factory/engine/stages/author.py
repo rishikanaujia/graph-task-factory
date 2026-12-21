@@ -39,6 +39,9 @@ The SQL:
 - Dialect: {dialect}. One SELECT. Use only the tables and columns listed, spelled exactly as listed.
 - Follow the outline: its tables, its joins on the columns given, its filters, and what it returns.
 - Compare a filtered column with the stored value exactly as given, in quotes.
+- Write a list of values as column IN (...) holding exactly the values given; a value left out as \
+column <> 'value'.
+- For a flag, the question says what the flag means ("offered in the fall"), never its stored value.
 - Join only on the column pairs given. Add no other table.
 - When the outline keeps "the N highest", ORDER BY the total descending and add a second ORDER BY column so the
   order is fixed, then LIMIT N.

@@ -119,7 +119,7 @@ Linking a code column to the column that describes its codes (`DESCRIBES`) is no
 A proposal starts as an **outline** drawn from the graph, with no model involved:
 
 - a connected set of one to a few tables, linked by usable `JOINS` edges;
-- zero or more filters, each a column and one of its stored values;
+- zero or more filters, up to three by default, each on a column of its own and of one kind: the column equal to one of its stored values; equal to one of two or three of them (`IN`); not equal to one (`<>`), only beside another filter; or one side of a **flag**, a column whose values in the graph are exactly two, where the question says what the flag means and never its stored value. No filter is drawn that another already decides: an outline filters on at most one of a family of columns the graph links by shared values, and none on a table whose join column it filters (docs/product/R17.md);
 - what is returned: columns to list, or a measure to aggregate and what to group by;
 - a **shape**: lookup, filter, join, aggregate, ranking, comparison. Filter, join, aggregate and ranking are drawn so far.
 
@@ -135,6 +135,7 @@ Outlines are drawn to spread over the schema and over the **facets** that make a
 | Value ambiguity | How many columns hold the filtered value |
 | Spelling | Whether the stored value is abbreviated, truncated or a code |
 | Lookup | Whether the filter needs a `DESCRIBES` pair or a lookup table |
+| Filters | How many filters, and how many of them are a list of values or a value left out (docs/product/R17.md) |
 | Shape | Aggregation, ranking, nesting |
 
 A model (the **designer**) is then given an outline and the notes on its tables, and returns the intent as a person would have it: what someone would want to know that this outline answers. It may refuse an outline as something nobody would ask.
@@ -158,17 +159,17 @@ A task is accepted only if all of these pass. Each is decided by running code.
 | 3 | `result_is_meaningful`: it runs within the limits, returns rows, has no column empty in every row, and is not larger than the result cap | The task has an answer worth asking for |
 | 4 | `result_is_stable`: the same result on repeated runs | The expected result can be compared against |
 | 5 | `question_has_no_solution`: the question contains no table name, column name or SQL | The task is not given away |
-| 6 | `every_clause_matters`: removing any one filter or join changes the result | Nothing in the SQL is decoration, and each condition can be tested for |
+| 6 | `every_clause_matters`: removing any one filter, join, or value of a list of values changes the result | Nothing in the SQL is decoration, and each condition can be tested for |
 | 7 | `joins_are_sound`: every join is one the graph accepts, no aggregate is inflated by a join that repeats rows, and no list repeats a row because of a join | The SQL does not answer a different question by accident |
 | 8 | `solvers_agree`: independent solver runs, given only the question and the scope's schema, return the reference result; and no rival result is reached by more than one of them | The question is answerable, and is not read two ways |
-| 9 | `sql_follows_the_outline`: the SQL reads exactly the outline's tables and applies each of its filters with the stored value | The task is the one that was drawn, so its difficulty and its place in the graph are true of it |
+| 9 | `sql_follows_the_outline`: the SQL reads exactly the outline's tables and applies each of its filters, of its kind, with its stored values | The task is the one that was drawn, so its difficulty and its place in the graph are true of it |
 
 Checks 1 to 7 and 9 are deterministic: the same task gives the same outcome every time. They run in this order, stopping at the first that fails: 1, 5, 2, 9, 7, 3, 4, 6. The cheap ones that need no query come first, and each later check relies on the earlier ones. Check 9 was added in slice E7, when a run showed an author changing an outline's grouping and adding a filter of its own: the SQL was valid, and no longer the task whose facets had been measured.
 
 How three of them are decided in practice:
 
 - *Check 5* refuses SQL in the question and any table or column name with an underscore or a digit in it. A name that is an ordinary word ("customers", "status") is not a giveaway: a person asking about customers says so.
-- *Check 6* removes each condition of a WHERE or HAVING in turn and runs the query again. A join cannot be taken out that way, so a joined table must instead be read by something other than its join, or link two other tables, or be the table the query counts rows of.
+- *Check 6* removes each condition of a WHERE or HAVING in turn and runs the query again, and then each value of a list of two or more literal values (`IN`, `NOT IN`) on its own: a value whose removal changes nothing is decoration too. The outline cannot know whether two filters keep the same rows; this check is where that is found. A join cannot be taken out that way, so a joined table must instead be read by something other than its join, or link two other tables, or be the table the query counts rows of.
 - *Check 7* refuses a pair of columns equated across two tables unless the graph trusts that join, and refuses a SUM, AVG or COUNT over a table whose rows a join repeats. MIN, MAX and totals of DISTINCT values are allowed. It also refuses a list (no DISTINCT, GROUP BY or aggregate) that returns only columns of tables a join repeats, when its result, run, holds a row more than once: the solvers' comparison forgives repeated rows, so the expected result would otherwise be the repeated list (docs/product/R13.md). A list outline that returns only columns of joined tables asks for each value once. Check 8 runs models, so its outcome can differ between attempts; what decides it is still the comparison of results, and every solver run is kept in the evidence.
 
 ### How check 8 is run

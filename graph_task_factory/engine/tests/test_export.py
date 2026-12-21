@@ -72,7 +72,21 @@ def run_folder(
     )
     monkeypatch.setattr(cli, "client_for", lambda chosen, settings: next(clients))
     out = tmp_path / "run"
-    run = ["run", "--type", "sqlite", "--database", str(db), "--store", str(store), "--count", "2", "--out", str(out)]
+    run = [
+        "run",
+        "--type",
+        "sqlite",
+        "--database",
+        str(db),
+        "--store",
+        str(store),
+        "--count",
+        "2",
+        "--max-filters",
+        "1",
+        "--out",
+        str(out),
+    ]
     assert cli.main(run) == cli.EXIT_OK
     return out
 

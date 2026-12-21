@@ -6,7 +6,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import TaskPage from "@/app/w/[workspaceId]/tasks/[taskId]/page";
 import Tasks from "@/app/w/[workspaceId]/tasks/page";
 import { SessionProvider } from "@/components/session";
-import { cautions, cellText, reasonLabel, rowsShown, shareApproved, standingLabel } from "@/lib/tasks";
+import {
+  cautions,
+  cellText,
+  filterKind,
+  filterValues,
+  reasonLabel,
+  rowsShown,
+  shareApproved,
+  standingLabel,
+} from "@/lib/tasks";
 
 let params: Record<string, string> = {};
 
@@ -70,7 +79,11 @@ const PACKAGE = {
     root: "orders",
     tables: ["orders", "stores"],
     joins: [JOIN],
-    filters: [{ table: "orders", column: "channel", value: "Web", rows: 40 }],
+    filters: [
+      { table: "orders", column: "channel", value: "Web", rows: 40, kind: "equals", others: [] },
+      { table: "orders", column: "status", value: "OPEN", rows: 12, kind: "one_of", others: ["HELD"] },
+      { table: "stores", column: "region", value: "North", rows: 9, kind: "not", others: [] },
+    ],
     returns: { columns: [["stores", "name"]] as [string, string][], function: null, measure: null, limit: null },
   },
 };
@@ -171,6 +184,15 @@ describe("what the task screens say", () => {
     expect(standingLabel("waiting")).toBe("Waiting for review");
     expect(reasonLabel("sql_wrong")).toBe("The SQL does not answer the question");
     expect(reasonLabel("something_new")).toBe("something_new");
+  });
+
+  it("says how a filter compares its column, reading a package from before kinds as equals", () => {
+    expect(filterKind(undefined)).toBe("Equals");
+    expect(filterKind("flag")).toBe("Flag");
+    expect(filterKind("not")).toBe("Left out");
+    expect(filterValues({ value: "A" })).toBe("A");
+    expect(filterValues({ kind: "flag", value: "Y", others: ["N"] })).toBe("Y");
+    expect(filterValues({ kind: "one_of", value: "Web", others: ["Phone", "Store"] })).toBe("Web, Phone, Store");
   });
 
   it("shows a missing value as such, and says how much of a result is on the page", () => {
@@ -276,6 +298,12 @@ describe("a task", () => {
     const filters = screen.getByRole("table", { name: "Stored values it filters on" });
     expect(filters).toHaveTextContent("orders.channel");
     expect(filters).toHaveTextContent("Web");
+    // How each value is compared: a list shows every value, a value left out says so (docs/product/R17.md).
+    expect(within(filters).getByRole("rowheader", { name: "orders.channel" }).closest("tr")).toHaveTextContent("Equals");
+    const list = within(filters).getByRole("rowheader", { name: "orders.status" }).closest("tr");
+    expect(list).toHaveTextContent("One of");
+    expect(list).toHaveTextContent("OPEN, HELD");
+    expect(within(filters).getByRole("rowheader", { name: "stores.region" }).closest("tr")).toHaveTextContent("Left out");
     expect(screen.getByText("Value ambiguity").closest("div")).toHaveTextContent("2");
     expect(screen.getByText("Code spelling").closest("div")).toHaveTextContent("No");
     expect(screen.getByText(/Passed: SQL runs/)).toBeInTheDocument();
