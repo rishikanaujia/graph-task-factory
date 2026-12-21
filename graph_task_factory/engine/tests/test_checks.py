@@ -333,6 +333,35 @@ def test_sql_that_writes_a_list_or_a_value_left_out_another_way_fails_check_9(
     assert not result.passed and said in result.detail
 
 
+FLOOR_OUTLINE = OUTLINE.model_copy(update={"returns": OUTLINE.returns.model_copy(update={"at_least": 5})})
+
+
+@pytest.mark.parametrize(
+    "having",
+    [
+        "HAVING COUNT(*) >= 5",
+        "HAVING 5 <= COUNT(*)",
+        "HAVING COUNT(*) > 4",
+        "HAVING SUM(o.amount) > 0 AND COUNT(*) >= 5",
+    ],
+)
+def test_sql_that_keeps_the_groups_the_outline_keeps_passes_check_9(context: Context, having: str) -> None:
+    """A floor on the count of a group's rows, written either way round, or as more than one less."""
+    context.outline = FLOOR_OUTLINE
+    assert sql_follows_the_outline.check(with_sql(f"{GOOD_SQL} {having}"), context).passed
+
+
+@pytest.mark.parametrize(
+    "having", ["", "HAVING COUNT(*) >= 6", "HAVING COUNT(o.amount) >= 5", "HAVING SUM(o.amount) >= 5"]
+)
+def test_sql_that_drops_or_changes_the_outlines_floor_fails_check_9(context: Context, having: str) -> None:
+    """No floor, another floor, or a floor on something other than the count of rows: another task."""
+    context.outline = FLOOR_OUTLINE
+    result = sql_follows_the_outline.check(with_sql(f"{GOOD_SQL} {having}".strip()), context)
+    assert not result.passed and "HAVING COUNT(*) >= 5" in result.detail
+    assert result.data == {"missing_floor": 5}
+
+
 def test_a_task_with_no_outline_has_nothing_to_follow(context: Context) -> None:
     """A task edited by a person or read back from a package passes this check."""
     context.outline = None
@@ -543,6 +572,16 @@ def test_conditions_are_read_with_their_kind() -> None:
         sql.Condition("orders", "channel", "not in", frozenset({"Phone"})),
         sql.Condition("orders", "amount", "=", frozenset({"5"})),
     }
+
+
+def test_the_least_count_a_having_keeps_groups_by_is_read() -> None:
+    """`COUNT(*) >= n` either way round, `COUNT(*) > m` as m + 1; a count of a column, a fraction or a floor in a
+    WHERE is not one."""
+    text = (
+        "SELECT a, COUNT(*) FROM t WHERE b > 3 GROUP BY a "
+        "HAVING 3 <= COUNT(*) AND COUNT(*) > 4 AND COUNT(x) >= 9 AND COUNT(*) >= 2.5"
+    )
+    assert sql.count_floors(sql.parse(text, DatabaseType.SQLITE)) == {3, 5}
 
 
 def test_unreadable_sql_is_an_error_the_checks_turn_into_a_failure() -> None:
