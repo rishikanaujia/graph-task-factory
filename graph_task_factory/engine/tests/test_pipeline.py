@@ -18,7 +18,14 @@ from graph_task_factory.engine.llm import KeyedLLM, ScriptedLLM
 from graph_task_factory.engine.models import ConnectionSettings, DatabaseType
 from graph_task_factory.engine.solvers import Solved, SolverKind, schema_text, tables_to_show
 from graph_task_factory.engine.stages.author import AUTHOR_SYSTEM, Written, author_prompt, table_context
-from graph_task_factory.engine.stages.outline import Outline, OutlineOptions, Shape, draw_outlines
+from graph_task_factory.engine.stages.outline import (
+    FilterKind,
+    Outline,
+    OutlineFilter,
+    OutlineOptions,
+    Shape,
+    draw_outlines,
+)
 from graph_task_factory.engine.stages.propose import Intent, Proposal, propose
 from graph_task_factory.utils import task_package
 
@@ -33,7 +40,7 @@ def sql_for(outline: Outline) -> str:
     joins = " ".join(
         f"JOIN {j.to_table} ON {j.from_table}.{j.from_column} = {j.to_table}.{j.to_column}" for j in outline.joins
     )
-    where = " AND ".join(f"{f.table}.{f.column} = '{f.value}'" for f in outline.filters)
+    where = " AND ".join(condition_for(f) for f in outline.filters)
     tail = f" WHERE {where}" if where else ""
     r = outline.returns
     if outline.shape in (Shape.FILTER, Shape.JOIN):
@@ -41,6 +48,14 @@ def sql_for(outline: Outline) -> str:
     total = "COUNT(*)" if r.function == "count" else f"{r.function.upper()}({r.measure[0]}.{r.measure[1]})"
     text = f"SELECT {select}, {total} AS total FROM {outline.root} {joins}{tail} GROUP BY {select}"
     return f"{text} ORDER BY total DESC, {select} LIMIT {r.limit}" if r.limit else text
+
+
+def condition_for(f: OutlineFilter) -> str:
+    """A filter as SQL, of its kind (docs/product/R17.md)."""
+    where = f"{f.table}.{f.column}"
+    if f.kind is FilterKind.ONE_OF:
+        return f"{where} IN ({', '.join(repr(v) for v in f.compared)})"
+    return f"{where} <> '{f.value}'" if f.kind is FilterKind.NOT else f"{where} = '{f.value}'"
 
 
 def question_for(outline: Outline) -> str:
@@ -58,11 +73,14 @@ def solver_for(outlines: list[Outline]) -> KeyedLLM:
     return KeyedLLM(answers, default=Solved(sql="SELECT 'no idea' AS answer"), model="solver-model")
 
 
+# These tests are about the steps of a run, not about drawing: one filter per outline, so that a draft written to
+# its outline passes. With more, two filters can keep the same rows and check 6 rightly refuses the task
+# (docs/product/R17.md); that is tested in test_checks.py.
 @pytest.fixture
 def outlines(sales_paths: tuple[Path, Path]) -> list[Outline]:
     """The outlines a run with the default seed will propose, in order (twice as many are drawn as wanted)."""
     with GraphStore.open(sales_paths[1]) as store:
-        return draw_outlines(store, OutlineOptions(count=8)).outlines
+        return draw_outlines(store, OutlineOptions(max_filters=1, count=8)).outlines
 
 
 def run(  # noqa: ANN201
@@ -79,7 +97,7 @@ def run(  # noqa: ANN201
         GraphStore.open(store_path) as store,
         connect(ConnectionSettings(type=DatabaseType.SQLITE, database=str(db))) as connector,
     ):
-        solver = solver or solver_for(draw_outlines(store, OutlineOptions(count=16)).outlines)
+        solver = solver or solver_for(draw_outlines(store, OutlineOptions(max_filters=1, count=16)).outlines)
         return pipeline.run(
             store,
             connector,
@@ -87,7 +105,7 @@ def run(  # noqa: ANN201
             author,
             solver,
             describer,
-            pipeline.RunOptions(outlines=OutlineOptions(count=count), **options),  # type: ignore[arg-type]
+            pipeline.RunOptions(outlines=OutlineOptions(max_filters=1, count=count), **options),  # type: ignore[arg-type]
         )
 
 
@@ -200,7 +218,21 @@ def test_the_run_command_writes_every_task_attempt_and_check(
     monkeypatch.setattr(cli, "client_for", lambda chosen, settings: next(clients))
     out = tmp_path / "out"
     code = cli.main(
-        ["run", "--type", "sqlite", "--database", str(db), "--store", str(store), "--count", "2", "--out", str(out)]
+        [
+            "run",
+            "--type",
+            "sqlite",
+            "--database",
+            str(db),
+            "--store",
+            str(store),
+            "--count",
+            "2",
+            "--max-filters",
+            "1",
+            "--out",
+            str(out),
+        ]
     )
     assert code == cli.EXIT_OK
     printed = capsys.readouterr().out
@@ -348,8 +380,8 @@ def test_a_run_taken_in_two_steps_decides_what_the_one_call_decides(
     designer, author = answers()
     store, connector = opened(sales_paths)
     with store, connector:
-        proposed = propose(store, designer, OutlineOptions(count=3))
-        solver = solver_for(draw_outlines(store, OutlineOptions(count=16)).outlines)
+        proposed = propose(store, designer, OutlineOptions(max_filters=1, count=3))
+        solver = solver_for(draw_outlines(store, OutlineOptions(max_filters=1, count=16)).outlines)
         stepped = [pipeline.work_task(p, store, connector, author, solver) for p in proposed.proposals]
 
     assert [t.status for t in stepped] == [t.status for t in whole.tasks] == ["accepted", "accepted", "not written"]
@@ -370,7 +402,7 @@ def test_a_proposal_stored_as_data_and_read_back_is_worked_to_the_same_task(
     store, connector = opened(sales_paths)
     with store, connector:
         designer = ScriptedLLM([intent("Kept")])
-        (proposal,) = propose(store, designer, OutlineOptions(count=1)).proposals
+        (proposal,) = propose(store, designer, OutlineOptions(max_filters=1, count=1)).proposals
         kept = proposal.model_dump_json()
         read_back = Proposal.model_validate_json(kept)
         assert read_back == proposal and read_back.outline.signature == proposal.outline.signature
@@ -438,8 +470,8 @@ def test_with_names_kept_no_prompt_names_a_marked_column_and_no_task_joins_on_on
             connector, tmp_path / "g", "sales", BuildOptions(decisions=Decisions(marked_columns=frozenset({key})))
         )
     with GraphStore.open(tmp_path / "g") as store:
-        shown = draw_outlines(store, OutlineOptions(count=40))
-        hidden = draw_outlines(store, OutlineOptions(count=40, hide_personal_names=True))
+        shown = draw_outlines(store, OutlineOptions(max_filters=1, count=40))
+        hidden = draw_outlines(store, OutlineOptions(max_filters=1, count=40, hide_personal_names=True))
 
         def joined_on_the_key(outlines_: list[Outline]) -> bool:
             return any(

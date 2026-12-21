@@ -31,7 +31,15 @@ from graph_task_factory.engine.graph import GraphStore
 from graph_task_factory.engine.llm import KeyedLLM, ScriptedLLM
 from graph_task_factory.engine.models import ConnectionSettings, DatabaseType, QueryResult
 from graph_task_factory.engine.solvers import Solved
-from graph_task_factory.engine.stages.outline import Facets, Outline, OutlineFilter, OutlineJoin, OutlineReturn, Shape
+from graph_task_factory.engine.stages.outline import (
+    Facets,
+    FilterKind,
+    Outline,
+    OutlineFilter,
+    OutlineJoin,
+    OutlineReturn,
+    Shape,
+)
 from graph_task_factory.engine.stages.validate import passed, scope_from_store, validate
 
 QUESTION = "For orders placed on the web by enterprise customers, what is the total amount for each region?"
@@ -259,6 +267,72 @@ def test_sql_that_changes_or_drops_an_outline_filter_fails(context: Context, cha
     assert not result.passed and "customers.segment = 'ENT'" in result.detail
 
 
+# The valid task's outline with a list of channels and an order status left out (docs/product/R17.md).
+KINDS_OUTLINE = OUTLINE.model_copy(
+    update={
+        "filters": (
+            OutlineFilter(
+                table="orders",
+                column="channel",
+                value="Web",
+                rows=300,
+                homes=1,
+                spelling="words",
+                kind=FilterKind.ONE_OF,
+                others=("Phone",),
+            ),
+            OutlineFilter(
+                table="orders", column="status", value="OPEN", rows=200, homes=1, spelling="code", kind=FilterKind.NOT
+            ),
+            OutlineFilter(table="customers", column="segment", value="ENT", rows=20, homes=1, spelling="code"),
+        )
+    }
+)
+KINDS_SQL = GOOD_SQL.replace("o.channel = 'Web'", "o.channel IN ('Web', 'Phone') AND o.status <> 'OPEN'")
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        KINDS_SQL,
+        KINDS_SQL.replace("o.status <> 'OPEN'", "NOT o.status = 'OPEN'"),
+        KINDS_SQL.replace("o.status <> 'OPEN'", "o.status NOT IN ('OPEN')"),
+        KINDS_SQL.replace("o.status <> 'OPEN'", "o.status != 'OPEN'"),
+        KINDS_SQL.replace("IN ('Web', 'Phone')", "IN ('Phone', 'Web')"),
+    ],
+)
+def test_sql_that_applies_a_list_and_a_value_left_out_as_drawn_passes_check_9(context: Context, written: str) -> None:
+    """A list is an IN holding exactly its values, in any order; a value left out may be written three ways."""
+    context.outline = KINDS_OUTLINE
+    assert sql_follows_the_outline.check(with_sql(written), context).passed
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        (
+            KINDS_SQL.replace("IN ('Web', 'Phone')", "IN ('Web', 'Phone', 'Store')"),
+            "orders.channel IN ('Web', 'Phone')",
+        ),
+        (KINDS_SQL.replace("IN ('Web', 'Phone')", "= 'Web'"), "orders.channel IN ('Web', 'Phone')"),
+        (
+            KINDS_SQL.replace("o.channel IN ('Web', 'Phone')", "(o.channel = 'Web' OR o.channel = 'Phone')"),
+            "orders.channel IN ('Web', 'Phone')",
+        ),
+        (KINDS_SQL.replace("o.status <> 'OPEN'", "o.status = 'OPEN'"), "orders.status <> 'OPEN'"),
+        (KINDS_SQL.replace(" AND o.status <> 'OPEN'", ""), "orders.status <> 'OPEN'"),
+    ],
+)
+def test_sql_that_writes_a_list_or_a_value_left_out_another_way_fails_check_9(
+    context: Context, written: str, said: str
+) -> None:
+    """Another list, one value for a list, a list written with OR (whose values check 6 cannot take out one by one),
+    a value kept where the outline leaves it out, or the exclusion dropped: each is another task."""
+    context.outline = KINDS_OUTLINE
+    result = sql_follows_the_outline.check(with_sql(written), context)
+    assert not result.passed and said in result.detail
+
+
 def test_a_task_with_no_outline_has_nothing_to_follow(context: Context) -> None:
     """A task edited by a person or read back from a package passes this check."""
     context.outline = None
@@ -395,6 +469,25 @@ def test_a_table_joined_and_never_used_fails_check_6_but_a_linking_table_passes(
     assert every_clause_matters.check(with_sql(linking), context).passed
 
 
+def test_a_value_of_a_list_that_changes_nothing_fails_check_6_and_one_whose_values_all_matter_passes(
+    context: Context,
+) -> None:
+    """Customers in the north are all enterprise and those in the east all government, so of the two regions the
+    list of segments keeps only the north: the list matters, but 'SMB' in it does nothing, and the check names the
+    value. Web and phone orders both have enterprise customers: that list passes, each of its values taken out in
+    turn (VAL-6)."""
+    idle = (
+        "SELECT o.channel, COUNT(*) AS n FROM orders o JOIN customers c ON c.customer_ref = o.customer_ref "
+        "WHERE c.segment IN ('ENT', 'SMB') AND c.region_cd IN ('NO', 'EA') GROUP BY o.channel"
+    )
+    result = every_clause_matters.check(with_sql(idle), context)
+    assert not result.passed and "the value 'SMB' of c.segment IN ('ENT', 'SMB')" in result.detail
+    assert result.data["idle_value"] == "'SMB'"
+    assert result.data["idle_condition"] == "c.segment IN ('ENT', 'SMB')"
+    both = every_clause_matters.check(with_sql(KINDS_SQL), context)
+    assert both.passed and both.data["conditions"] == 5
+
+
 def test_every_condition_of_the_valid_task_matters(context: Context) -> None:
     """Both filters change the result when removed; one extra query each."""
     result = every_clause_matters.check(GOOD, context)
@@ -411,6 +504,45 @@ def test_each_condition_can_be_removed_leaving_runnable_sql() -> None:
     assert [c.text for c in clauses] == ["a.y = 'p'", "b.z > 3", "COUNT(*) > 1"]
     assert "a.y" not in clauses[0].without and "a.k = b.k" in clauses[0].without and "b.z > 3" in clauses[0].without
     assert "HAVING" not in clauses[2].without
+
+
+def test_each_value_of_a_list_can_be_removed_alone() -> None:
+    """A list of two or more literal values, IN or NOT IN, offers each value too, after the condition itself; a list
+    of one value, or one that is a subquery, offers only the condition."""
+    text = "SELECT x FROM a WHERE a.y IN ('p', 'q') AND a.z NOT IN ('r', 's') AND a.w IN ('t') AND a.v IN (SELECT 1)"
+    clauses = sql.removable_clauses(sql.parse(text, DatabaseType.SQLITE), DatabaseType.SQLITE)
+    said = [c.said() for c in clauses]
+    assert said == [
+        "the condition a.y IN ('p', 'q')",
+        "the value 'p' of a.y IN ('p', 'q')",
+        "the value 'q' of a.y IN ('p', 'q')",
+        "the condition NOT a.z IN ('r', 's')",
+        "the value 'r' of NOT a.z IN ('r', 's')",
+        "the value 's' of NOT a.z IN ('r', 's')",
+        "the condition a.w IN ('t')",
+        "the condition a.v IN (SELECT 1)",
+    ]
+    assert "a.y IN ('q')" in clauses[1].without and "a.z NOT IN ('r', 's')" not in clauses[1].without
+    assert "NOT a.z IN ('r')" in clauses[5].without
+
+
+def test_conditions_are_read_with_their_kind() -> None:
+    """Each comparison of a column with literal values, as `=`, `<>`, `in` or `not in`; `NOT x = 'v'` is `<>`, and
+    a comparison with no literal, a subquery or a column is not one."""
+    text = (
+        "SELECT 1 FROM orders o JOIN customers c ON c.customer_ref = o.customer_ref WHERE o.status IN ('OPEN', 'X') "
+        "AND NOT (o.channel = 'Web') AND c.segment <> 'GOV' AND o.channel NOT IN ('Phone') AND o.amount = 5 "
+        "AND o.order_ref IN (SELECT order_ref FROM orders)"
+    )
+    tables = {"orders": ["status", "channel", "amount", "order_ref", "customer_ref"], "customers": ["segment"]}
+    found = sql.conditions(sql.Reading(sql.parse(text, DatabaseType.SQLITE), tables))
+    assert found == {
+        sql.Condition("orders", "status", "in", frozenset({"OPEN", "X"})),
+        sql.Condition("orders", "channel", "<>", frozenset({"Web"})),
+        sql.Condition("customers", "segment", "<>", frozenset({"GOV"})),
+        sql.Condition("orders", "channel", "not in", frozenset({"Phone"})),
+        sql.Condition("orders", "amount", "=", frozenset({"5"})),
+    }
 
 
 def test_unreadable_sql_is_an_error_the_checks_turn_into_a_failure() -> None:

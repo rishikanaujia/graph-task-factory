@@ -4008,6 +4008,19 @@
             "title": "Column",
             "type": "string"
           },
+          "kind": {
+            "default": "equals",
+            "title": "Kind",
+            "type": "string"
+          },
+          "others": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Others",
+            "type": "array"
+          },
           "rows": {
             "anyOf": [
               {

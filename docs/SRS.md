@@ -47,7 +47,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | GRF-6 | Joins are proposed between columns from shared names and measured value overlap, each with its evidence and a confidence | M | 0 |
 | GRF-7 | A column name that appears in more than a set share of tables proposes no joins | M | 0 |
 | GRF-8 | Joins are also proposed between differently named columns whose indexed values overlap strongly | S | 0 |
-| GRF-9 | A code column and the column that describes its codes are linked | S | 0 |
+| GRF-9 | A code column and the column that describes its codes are linked, by fixed rules: both are in a small table whose code column is unique and is joined to by a trusted join. A pair a person rejects is not linked again by a rebuild (docs/product/R17.md) | S | 0 |
 | GRF-10 | A build has caps on values per column, values in total and source queries, and reports when one was reached | M | 0 |
 | GRF-11 | A rebuild replaces the previous graph only when it has finished | M | 0 |
 | GRF-12 | A rebuild keeps everything a person recorded | M | 1 |
@@ -69,7 +69,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
-| GEN-1 | A task outline is drawn from the graph by code: tables, joins, filters on stored values, what is returned, a shape | M | 0 |
+| GEN-1 | A task outline is drawn from the graph by code: tables, joins, filters on stored values, what is returned, a shape. A filter is a column equal to a value, equal to one of a few values, not equal to a value (beside another filter), or one side of a flag (a column with exactly two values); an outline holds up to a set number of filters. What is returned is columns to list, or per group a count, sum, average, minimum or maximum of up to two measures, with groups kept only where their count reaches a threshold read from the graph (docs/product/R17.md) | M | 0 |
 | GEN-2 | Only joins that are declared, confirmed, recorded, or inferred above a confidence floor are used in an outline | M | 0 |
 | GEN-3 | A rejected join is never used | M | 1 |
 | GEN-4 | Outlines are drawn to meet a run's requested number, shapes and difficulty, and to spread over the scope | M | 0 |
@@ -96,7 +96,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | VAL-3 | It runs within the row and time limits, returns rows, has no column empty in every row, and its result is within the size cap | M | 0 |
 | VAL-4 | It returns the same result on repeated runs | M | 0 |
 | VAL-5 | The question contains no table name, column name or SQL | M | 0 |
-| VAL-6 | Removing any one filter or join from the reference SQL changes the result | M | 0 |
+| VAL-6 | Removing any one filter, join, or value of a list of values from the reference SQL changes the result | M | 0 |
 | VAL-7 | Every join is one the graph accepts, no aggregate is inflated by a join that repeats rows, and no list repeats a row because of a join | M | 0 |
 | VAL-8 | Independent solver runs, given only the question and the scope's schema, return the reference result, and no rival result is reached by more than one of them | M | 0 |
 | VAL-9 | A task is accepted only if VAL-1 to VAL-8 and VAL-19 all pass | M | 0 |
@@ -109,7 +109,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | VAL-16 | Results are compared by one rule, the same in validation and evaluation | M | 0 |
 | VAL-17 | The product never describes a task as correct on the strength of the checks alone | M | 0 |
 | VAL-18 | Reference SQL that filters on, returns or aggregates a column marked as personal data fails the scope check (VAL-2) | M | 0 |
-| VAL-19 | The reference SQL reads exactly the tables of the outline the task was drawn from and applies each of the outline's filters with its stored value. A task with no outline passes | M | 0 |
+| VAL-19 | The reference SQL reads exactly the tables of the outline the task was drawn from and applies each of the outline's conditions, of its kind, with its stored values. A task with no outline passes | M | 0 |
 | VAL-20 | A solver is shown the task's tables among distractors (other tables holding a filtered value, then joined tables), listed by name; which tables and which kind of solver are recorded in the evidence | M | 0 |
 | VAL-21 | A solver's result that fails the comparison rule still matches if it holds the reference's columns in another order or among extra columns, or repeats rows; nothing else is forgiven. The evidence says which rule matched | M | 0 |
 | VAL-22 | A task failing solver agreement is recorded as ambiguous (two or more runs agreed on another result) or unsolved, apart from tasks the other checks rejected | M | 0 |

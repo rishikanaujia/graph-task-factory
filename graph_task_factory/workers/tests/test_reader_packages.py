@@ -125,7 +125,10 @@ def test_a_package_is_answered_with_what_a_tasks_page_shows_and_only_the_rows_as
     assert outline["joins"] == [
         {"from_table": "courses", "from_column": "dept_code", "to_table": "departments", "to_column": "dept_code"}
     ]
-    assert outline["filters"] == [{"table": "departments", "column": "name", "value": "Physics", "rows": 3}]
+    # Written with no kind of filter, as every package was before there were kinds: read as a plain one (R17).
+    assert outline["filters"] == [
+        {"table": "departments", "column": "name", "value": "Physics", "rows": 3, "kind": "equals", "others": []}
+    ]
     # A check's own data is not carried: it can hold rows.
     assert "a value from the database" not in answer.text and "secret" not in answer.text
 

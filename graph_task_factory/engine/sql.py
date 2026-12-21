@@ -475,15 +475,68 @@ def equalities(reading: Reading) -> set[tuple[str, str, str]]:
 
 
 @dataclass(frozen=True)
-class Clause:
-    """One condition of a WHERE or HAVING that could be taken out."""
+class Condition:
+    """A column compared with stored values: `=` one value, `<>` one value, `in` or `not in` a list of them."""
 
-    text: str
-    without: str  # the whole statement with this condition removed
+    table: str
+    column: str
+    op: str
+    values: frozenset[str]
+
+
+def conditions(reading: Reading) -> set[Condition]:
+    """Every comparison of a column with literal values in the statement, with its kind. `NOT column = 'v'` is
+    read as `<>`. Used to see that each of an outline's conditions is really there, of its kind
+    (docs/product/R17.md)."""
+    found: set[Condition] = set()
+    for select in reading.tree.find_all(exp.Select):
+        sources = reading._sources(select)
+        for node in select.find_all(exp.EQ, exp.NEQ, exp.In):
+            if node.find_ancestor(exp.Select) is not select:
+                continue
+            around = node.parent
+            while isinstance(around, exp.Paren):
+                around = around.parent
+            negated = isinstance(around, exp.Not)
+            if isinstance(node, exp.In):
+                if node.args.get("query") is not None:
+                    continue
+                column, literals = node.this, [v for v in node.expressions if isinstance(v, exp.Literal)]
+                if len(literals) != len(node.expressions):
+                    continue
+                op = "not in" if negated else "in"
+            else:
+                sides = (node.left, node.right)
+                column = next((x for x in sides if isinstance(x, exp.Column)), None)
+                literals = [x for x in sides if isinstance(x, exp.Literal)]
+                if len(literals) != 1:
+                    continue
+                op = "<>" if isinstance(node, exp.NEQ) != negated else "="
+            if not isinstance(column, exp.Column):
+                continue
+            resolved = reading._resolve(column, sources)
+            if isinstance(resolved, tuple):
+                found.add(Condition(resolved[0], resolved[1], op, frozenset(str(v.this) for v in literals)))
+    return found
+
+
+@dataclass(frozen=True)
+class Clause:
+    """One condition of a WHERE or HAVING that could be taken out, or one value of a list in one."""
+
+    text: str  # the condition as written; for a value of a list, the value
+    without: str  # the whole statement with it removed
+    of: str = ""  # for a value of a list, the condition it is a value of
+
+    def said(self) -> str:
+        """What is taken out, in words."""
+        return f"the value {self.text} of {self.of}" if self.of else f"the condition {self.text}"
 
 
 def removable_clauses(tree: exp.Expression, database_type: DatabaseType) -> list[Clause]:
-    """Every condition joined by AND in a WHERE or HAVING, each with the statement that results from removing it.
+    """Every condition joined by AND in a WHERE or HAVING, each with the statement that results from removing it,
+    and every value of a list of two or more literal values in one of them (`IN`, `NOT IN`), each with the
+    statement that results from removing that value alone (VAL-6).
 
     A condition that equates columns of two tables is a join written in the
     WHERE and is not offered: removing it turns the join into a product.
@@ -512,8 +565,30 @@ def removable_clauses(tree: exp.Expression, database_type: DatabaseType) -> list
                     target_holder.set("this", combined)
                 else:
                     target.set(kind, None)
-                found.append(Clause(text=condition.sql(dialect=dialect), without=copy.sql(dialect=dialect)))
+                said = condition.sql(dialect=dialect)
+                found.append(Clause(text=said, without=copy.sql(dialect=dialect)))
+                found.extend(_list_values(tree, index, kind, position, said, dialect))
     return found
+
+
+def _list_values(tree: exp.Expression, index: int, kind: str, position: int, said: str, dialect: str) -> list[Clause]:
+    """For a condition that is a list of literal values, one clause per value: the statement with that value
+    alone taken out of the list. A value whose removal changes nothing is decoration, as a condition is."""
+    condition = _conditions(list(tree.find_all(exp.Select))[index].args[kind])[position]
+    listed = condition.this if isinstance(condition, exp.Not) else condition
+    if not isinstance(listed, exp.In) or listed.args.get("query") is not None:
+        return []
+    values = listed.expressions
+    if len(values) < 2 or not all(isinstance(v, exp.Literal) for v in values):
+        return []
+    clauses = []
+    for at, value in enumerate(values):
+        copy = tree.copy()
+        target = _conditions(list(copy.find_all(exp.Select))[index].args[kind])[position]
+        target_list = target.this if isinstance(target, exp.Not) else target
+        target_list.set("expressions", [v for i, v in enumerate(target_list.expressions) if i != at])
+        clauses.append(Clause(text=value.sql(dialect=dialect), without=copy.sql(dialect=dialect), of=said))
+    return clauses
 
 
 def _conditions(holder: exp.Expression) -> list[exp.Expression]:

@@ -43,7 +43,14 @@ from graph_task_factory.workers.settings import WorkerSettings
 from graph_task_factory.workers.spending import COULD_NOT_BE_READ, Spending
 from graph_task_factory.workers.tests.conftest import KEYS, NOW, Counted, usage_of
 
-ASKED = {"count": 3, "shapes": ["filter", "join", "aggregate", "ranking"], "max_joins": 3, "repairs": 2}
+# One filter per outline, so that a draft written to its outline passes: these tests are about the steps of a run.
+ASKED = {
+    "count": 3,
+    "shapes": ["filter", "join", "aggregate", "ranking"],
+    "max_joins": 3,
+    "repairs": 2,
+    "max_filters": 1,
+}
 LATER = NOW + timedelta(minutes=10)
 
 
@@ -95,8 +102,8 @@ def ready(
     with connect(source) as connector:
         build_graph(connector, path, str(connection.id))
     with GraphStore.open(path) as store:
-        outlines = draw_outlines(store, OutlineOptions(count=8)).outlines
-        solver = solver_for(draw_outlines(store, OutlineOptions(count=16)).outlines)
+        outlines = draw_outlines(store, OutlineOptions(count=8, max_filters=1)).outlines
+        solver = solver_for(draw_outlines(store, OutlineOptions(count=16, max_filters=1)).outlines)
     run = runs.start(db, connection.id, build_id, dict(ASKED), 7, None, NOW)
     db.commit()
     return SimpleNamespace(connection=connection, build_id=build_id, source=source, run=run, o=outlines, solver=solver)

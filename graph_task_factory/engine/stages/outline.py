@@ -56,16 +56,51 @@ class OutlineJoin(_Model):
     confidence: float | None = None
 
 
+class FilterKind(StrEnum):
+    """How a filter compares its column (docs/product/R17.md)."""
+
+    EQUALS = "equals"  # column = 'value'
+    ONE_OF = "one_of"  # column IN ('value', 'other', ...)
+    NOT = "not"  # column <> 'value', only beside another filter
+    FLAG = "flag"  # column = 'value', on a column with exactly two values
+
+
 class OutlineFilter(_Model):
     table: str
     column: str
     # The value exactly as stored, which is what the SQL must compare with.
     value: str
+    # Rows holding the value; for a list of values, rows holding any of them.
     rows: int
-    # How many columns of the graph hold this value: 1 means only this one.
+    # How many columns of the graph hold this value: 1 means only this one. For a list, the most of any value.
     homes: int
-    # "code" when the stored value is not how a person would say it.
+    # "code" when the stored value is not how a person would say it. For a list, when any value is.
     spelling: str
+    # Defaults keep a proposal stored before there were kinds readable as it was (GEN-15).
+    kind: FilterKind = FilterKind.EQUALS
+    # one_of: the list's other values. flag: the column's other value, which the SQL does not compare with.
+    others: tuple[str, ...] = ()
+
+    @property
+    def compared(self) -> tuple[str, ...]:
+        """The stored values the SQL compares the column with."""
+        return (self.value, *self.others) if self.kind is FilterKind.ONE_OF else (self.value,)
+
+    def describe(self) -> str:
+        where = f"{self.table}.{self.column}"
+        if self.kind is FilterKind.ONE_OF:
+            listed = ", ".join(repr(v) for v in self.compared)
+            return f"Filter {where} IN ({listed}) ({self.rows:,} rows), each value as given."
+        if self.kind is FilterKind.NOT:
+            left_out = f"'{self.value}'"
+            return f"Leave out the rows whose {where} is {left_out} ({self.rows:,} rows): {where} <> {left_out}."
+        if self.kind is FilterKind.FLAG:
+            other = f" and '{self.others[0]}'" if self.others else ""
+            return (
+                f"Filter {where} = '{self.value}' ({self.rows:,} rows). {where} is a flag, holding only "
+                f"'{self.value}'{other}: the question says what being '{self.value}' means, never the stored value."
+            )
+        return f"Filter {where} = '{self.value}' ({self.rows:,} rows)."
 
 
 class OutlineReturn(_Model):
@@ -87,8 +122,12 @@ class Facets(_Model):
     # Whether any filter's stored spelling is a code.
     code_spelling: bool
     shape: Shape
-    # easy, medium or hard, from the three above.
+    # easy, medium or hard, from the facets above and below.
     difficulty: str
+    # How many filters, and how many of them are a list of values or a value left out. Facets stored before
+    # these were counted read as one filter or none, of no such kind (docs/product/R17.md).
+    filters: int = 0
+    lists_or_exclusions: int = 0
 
 
 class Outline(_Model):
@@ -120,7 +159,7 @@ class Outline(_Model):
         for j in self.joins:
             parts.append(f"Join {j.from_table}.{j.from_column} = {j.to_table}.{j.to_column}.")
         for f in self.filters:
-            parts.append(f"Filter {f.table}.{f.column} = '{f.value}' ({f.rows:,} rows).")
+            parts.append(f.describe())
         cols = ", ".join(f"{t}.{c}" for t, c in self.returns.columns)
         r = self.returns
         if self.shape in (Shape.FILTER, Shape.JOIN):
@@ -152,6 +191,11 @@ class OutlineOptions:
     # A column to group by has at most this many values, so a result stays readable.
     max_group_values: int = 50
     ranking_limit: int = 5
+    # The most filters an outline holds. A guess, to be set by what is measured on BEAVER's warehouse, whose
+    # development questions hold two or three conditions (docs/product/R17.md).
+    max_filters: int = 3
+    # A list of values holds two or three: enough to be a list, few enough to say in a question.
+    max_list_values: int = 3
     seed: int = 7
     # Attempts made per outline wanted before giving up on the rest.
     attempts_per_outline: int = 40
@@ -183,22 +227,35 @@ def spelling(value: str) -> str:
     return "code" if len(v) <= 12 and _CODE.match(v) and not v.isalpha() or (v.isupper() and len(v) <= 4) else "words"
 
 
-def difficulty(joins: int, ambiguity: int, code: bool) -> str:
+def difficulty(joins: int, ambiguity: int, code: bool, filters: int = 1, lists_or_exclusions: int = 0) -> str:
     """Easy, medium or hard from what the graph says: one point per join, one
-    when a filtered value is in more than three columns, one for a code."""
-    points = joins + (1 if ambiguity > 3 else 0) + (1 if code else 0)
+    when a filtered value is in more than three columns, one for a code, one for
+    each filter past the first, and one for each list of values or value left
+    out. The points for filters are a guess until measured on BEAVER's warehouse
+    (docs/product/R17.md); with one plain filter they add nothing."""
+    points = joins + (1 if ambiguity > 3 else 0) + (1 if code else 0) + max(0, filters - 1) + lists_or_exclusions
     return "easy" if points <= 1 else "medium" if points == 2 else "hard"
 
 
 def signature(
     shape: Shape, tables: tuple[str, ...], joins: tuple[OutlineJoin, ...], filters: tuple[OutlineFilter, ...]
 ) -> str:
-    """What makes two outlines the same task underneath (GEN-7)."""
+    """What makes two outlines the same task underneath (GEN-7).
+
+    A list of values or a value left out is named with its column, so that it is not a duplicate of a plain
+    filter on that column. A plain filter and a flag are both one value compared with equals, and are named
+    by the column alone, as before there were kinds: an earlier proposal or task keeps its signature.
+    """
+
+    def named(f: OutlineFilter) -> str:
+        plain = f.kind in (FilterKind.EQUALS, FilterKind.FLAG)
+        return f"{f.table}.{f.column}" if plain else f"{f.table}.{f.column}:{f.kind.value}"
+
     parts = [
         shape.value,
         ",".join(sorted(tables)),
         ";".join(sorted(f"{j.from_table}.{j.from_column}={j.to_table}.{j.to_column}" for j in joins)),
-        ";".join(sorted(f"{f.table}.{f.column}" for f in filters)),
+        ";".join(sorted(named(f) for f in filters)),
     ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:12]
 
@@ -238,7 +295,29 @@ class _Graph:
                     confidence=j["confidence"],
                 )
             )
+        # Columns the graph found sharing values, directly or through other columns, are one family: every join edge
+        # counts, whatever its status or confidence. This is not whether a join may be used (that is `usable_join`)
+        # but whether columns hold the same kind of value, so that two filters on them say the same thing twice or
+        # contradict each other: a store's region code and a customer's both join to the regions'.
+        self.family: dict[tuple[str, str], tuple[str, str]] = {}
+        for j in store.joins():
+            self._link((j["from_table"], j["from_column"]), (j["to_table"], j["to_column"]))
         self._values: dict[tuple[str, str], list[tuple[str, int]]] = {}
+
+    def _root(self, column: tuple[str, str]) -> tuple[str, str]:
+        while self.family.get(column, column) != column:
+            column = self.family[column]
+        return column
+
+    def _link(self, a: tuple[str, str], b: tuple[str, str]) -> None:
+        # The smaller name leads a family, so that the same graph always makes the same families.
+        ra, rb = self._root(a), self._root(b)
+        if ra != rb:
+            self.family[max(ra, rb)] = min(ra, rb)
+
+    def same_family(self, a: tuple[str, str], b: tuple[str, str]) -> bool:
+        """Whether two different columns hold the same kind of value, by the joins the graph found."""
+        return a != b and self._root(a) == self._root(b)
 
     def usable(self, f: ColumnFacts) -> bool:
         """A column a task may filter on, list or group by: never one marked as personal data (GEN-11),
@@ -291,29 +370,100 @@ def _walk(graph: _Graph, root: str, steps: int, rng: random.Random) -> tuple[lis
     return tables, joins
 
 
-def _filter(graph: _Graph, tables: list[str], options: OutlineOptions, rng: random.Random) -> OutlineFilter | None:
-    """A filter on one of the tables: a stored value that keeps some rows and leaves some out."""
+# Columns looked at for each filter wanted, before the outline makes do with fewer.
+_COLUMNS_PER_FILTER = 8
+
+
+def _filters(
+    graph: _Graph, tables: list[str], joins: list[OutlineJoin], options: OutlineOptions, rng: random.Random
+) -> list[OutlineFilter]:
+    """Up to `options.max_filters` filters on the tables, each on a column of its own: stored values that
+    keep some rows and leave some out. The first is never a value left out, which says nothing alone, and no
+    filter is drawn that another already decides (`_decided`)."""
     columns = [f for t in tables for f in graph.filter_columns(t)]
     rng.shuffle(columns)
-    for f in columns[:8]:
-        total = graph.rows.get(f.table, 0)
-        fitting = [
-            (v, n)
-            for v, n in graph.values(f.table, f.column)
-            if n >= options.min_filter_rows
-            and (not total or n <= options.max_filter_share * total)
+    wanted = rng.randint(1, max(1, options.max_filters))
+    chosen: list[OutlineFilter] = []
+    for f in columns[: _COLUMNS_PER_FILTER * wanted]:
+        if len(chosen) == wanted:
+            break
+        if any(_decided((f.table, f.column), (c.table, c.column), graph, joins) for c in chosen):
+            continue
+        made = _filter_on(graph, f, options, rng, first=not chosen)
+        if made is not None:
+            chosen.append(made)
+    return chosen
+
+
+def _decided(a: tuple[str, str], b: tuple[str, str], graph: _Graph, joins: list[OutlineJoin]) -> bool:
+    """Whether a filter on one column would say again, or contradict, what a filter on the other says
+    (docs/product/R17.md).
+
+    Columns the graph links by shared values, directly or through others, hold the same kind of value: a store's
+    region code and a customer's, both joined to the regions'. And a filter on a join's column decides which row
+    of the joined table each row meets, so any filter on that table is then decided by it: stores in region 'CRK'
+    are in one country already, and asking for the United Kingdom as well keeps the same rows or none. On data the
+    graph does not hold, two filters can still keep the same rows; check 6 finds that by running the query.
+    """
+    if graph.same_family(a, b):
+        return True
+    for j in joins:
+        on_join = (j.from_table, j.from_column)
+        if (a == on_join and b[0] == j.to_table) or (b == on_join and a[0] == j.to_table):
+            return True
+    return False
+
+
+def _filter_on(
+    graph: _Graph, f: ColumnFacts, options: OutlineOptions, rng: random.Random, first: bool
+) -> OutlineFilter | None:
+    """A filter on one column, of a kind its values allow (docs/product/R17.md), or None."""
+    total = graph.rows.get(f.table, 0)
+    values = graph.values(f.table, f.column)
+
+    def fits(value: str, rows: int) -> bool:
+        return (
+            rows >= options.min_filter_rows
+            and (not total or rows <= options.max_filter_share * total)
             # A value with a space or a line break at either end cannot be said
             # in a question and is easily written wrongly in SQL.
-            and v == v.strip()
-        ]
-        if not fitting:
-            continue
-        value, rows = rng.choice(fitting)
-        homes = len(graph.store.find_value(value))
-        return OutlineFilter(
-            table=f.table, column=f.column, value=value, rows=rows, homes=homes, spelling=spelling(value)
+            and value == value.strip()
         )
-    return None
+
+    def made(kind: FilterKind, picked: list[tuple[str, int]], others: tuple[str, ...] = ()) -> OutlineFilter:
+        said = [v for v, _ in picked]
+        return OutlineFilter(
+            table=f.table,
+            column=f.column,
+            value=said[0],
+            rows=sum(n for _, n in picked),
+            homes=max(len(graph.store.find_value(v)) for v in said),
+            spelling="code" if any(spelling(v) == "code" for v in said) else "words",
+            kind=kind,
+            others=tuple(said[1:]) or others,
+        )
+
+    if f.distinct == 2 and len(values) == 2:
+        # A flag: the rarer side is the one a question asks about ("subjects offered in the fall").
+        rarer, other = sorted(values, key=lambda vn: (vn[1], vn[0]))
+        return made(FilterKind.FLAG, [rarer], (other[0],)) if fits(*rarer) else None
+
+    fitting = [(v, n) for v, n in values if fits(v, n)]
+    if not fitting:
+        return None
+    kinds = [FilterKind.EQUALS, FilterKind.EQUALS]
+    if len(fitting) >= 2 and options.max_list_values >= 2:
+        kinds.append(FilterKind.ONE_OF)
+    if not first:
+        kinds.append(FilterKind.NOT)
+    kind = rng.choice(kinds)
+    if kind is FilterKind.ONE_OF:
+        picked = rng.sample(fitting, k=rng.randint(2, min(options.max_list_values, len(fitting))))
+        # The list together must still leave rows out, or it filters nothing.
+        if not total or sum(n for _, n in picked) <= options.max_filter_share * total:
+            return made(kind, picked)
+        kind = FilterKind.EQUALS
+    return made(kind, [rng.choice(fitting)])
 
 
 def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, rng: random.Random) -> Outline | str:
@@ -325,8 +475,7 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     if shape is Shape.JOIN and not joins:
         return "no trusted join leads from the table"
 
-    chosen_filter = _filter(graph, tables, options, rng)
-    filters = (chosen_filter,) if chosen_filter else ()
+    filters = tuple(_filters(graph, tables, joins, options, rng))
     if shape is Shape.FILTER and not filters:
         return "no value to filter on"
 
@@ -376,6 +525,7 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     final_joins, final_filters = tuple(kept), tuple(filters)
     ambiguity = max((f.homes for f in final_filters), default=0)
     code = any(f.spelling == "code" for f in final_filters)
+    varied = sum(1 for f in final_filters if f.kind in (FilterKind.ONE_OF, FilterKind.NOT))
     return Outline(
         shape=shape,
         root=root,
@@ -388,7 +538,9 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
             value_ambiguity=ambiguity,
             code_spelling=code,
             shape=shape,
-            difficulty=difficulty(len(final_joins), ambiguity, code),
+            difficulty=difficulty(len(final_joins), ambiguity, code, len(final_filters), varied),
+            filters=len(final_filters),
+            lists_or_exclusions=varied,
         ),
         signature=signature(shape, used_tables, final_joins, final_filters),
     )

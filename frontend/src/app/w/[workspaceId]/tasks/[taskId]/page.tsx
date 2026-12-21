@@ -25,6 +25,8 @@ import {
   cautions,
   facetLabel,
   facetValue,
+  filterKind,
+  filterValues,
   reasonLabel,
   save,
   tableStateLabel,
@@ -119,6 +121,7 @@ function GraphPart({ task, found, graphBase }: { task: Task; found: TaskPackage;
           <thead>
             <tr>
               <th scope="col">Column</th>
+              <th scope="col">How</th>
               <th scope="col">Value, as stored</th>
               <th scope="col" className="number">
                 Rows
@@ -131,7 +134,8 @@ function GraphPart({ task, found, graphBase }: { task: Task; found: TaskPackage;
                 <th scope="row">
                   {filter.table}.{filter.column}
                 </th>
-                <td>{filter.value}</td>
+                <td>{filterKind(filter.kind)}</td>
+                <td>{filterValues(filter)}</td>
                 <td className="number">{filter.rows === null || filter.rows === undefined ? "unknown" : count(filter.rows)}</td>
               </tr>
             ))}
