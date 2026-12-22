@@ -58,6 +58,7 @@ EDITORS = {
     "POST /connections/{connection_id}/builds/{build_id}/cancel",
     "POST /connections/{connection_id}/data-checks",
     "PUT /connections/{connection_id}/graph/columns/decision",
+    "PUT /connections/{connection_id}/graph/descriptions/decision",
     "POST /connections/{connection_id}/graph/joins",
     "PUT /connections/{connection_id}/graph/joins/decision",
     "PUT /connections/{connection_id}/graph/notes",

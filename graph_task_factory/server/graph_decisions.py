@@ -38,7 +38,9 @@ from graph_task_factory.server.graphs import GraphReader
 from graph_task_factory.server.routes.schemas import (
     ColumnDecisionOut,
     DecisionsOut,
+    DescriptionDecisionOut,
     GraphColumnOut,
+    GraphDescribesOut,
     GraphJoinOut,
     GraphNoteOut,
     GraphTableDetail,
@@ -129,6 +131,46 @@ def decide_column(
         workspace_id=connection.workspace_id,
         target=connection.name,
         details={"id": str(connection.id), "column": ".".join(column), "decision": decision or "withdrawn"},
+    )
+
+
+def decide_description(
+    db: Db,
+    reader: GraphReader,
+    connection: Connection,
+    build_id: uuid.UUID | None,
+    table: str,
+    code: str,
+    description: str,
+    decision: str | None,
+    *,
+    actor: User,
+    at: datetime,
+) -> None:
+    """Reject the description the graph links to a code column, or withdraw with `decision=None`. Only a pair the
+    graph links can be rejected; withdrawing needs no graph."""
+    if decision is not None:
+        if decision not in decisions.DESCRIPTION_DECISIONS:
+            raise _refused("A code column's description can be rejected.")
+        if build_id is None:
+            raise ApiError(409, "no_graph", "No graph has been built for this connection yet.")
+        found = reader.ask(connection.id, build_id, "table", TableView, name=table)
+        if all((d.code, d.description) != (code, description) for d in found.describes):
+            raise ApiError(404, "not_in_graph", "The graph does not link those two columns.")
+    decisions.decide_description(db, connection.id, table, code, description, decision, actor.id, at)
+    audit.record(
+        db,
+        at=at,
+        actor=actor,
+        action="graph.description_decided",
+        workspace_id=connection.workspace_id,
+        target=connection.name,
+        details={
+            "id": str(connection.id),
+            "code": f"{table}.{code}",
+            "description": f"{table}.{description}",
+            "decision": decision or "withdrawn",
+        },
     )
 
 
@@ -248,6 +290,24 @@ class Overlay:
             if t == table
         ]
 
+    def describes(self, found: TableView) -> list[GraphDescribesOut]:
+        """The table's linked codes with each decision laid over. Meanings of a column a person has made off limits
+        since are not shown, as its values are not."""
+        out = []
+        for d in found.describes:
+            thing = ("description", found.name, d.code, d.description)
+            hidden = self.off_limits_now(found.name, d.code) or self.off_limits_now(found.name, d.description)
+            out.append(
+                GraphDescribesOut(
+                    **d.model_dump(exclude={"meanings"}),
+                    meanings=[] if hidden else d.meanings,
+                    decision=self._now.get(thing),
+                    waiting=self._differs(thing),
+                    meanings_hidden=hidden,
+                )
+            )
+        return out
+
     def table(self, found: TableView) -> GraphTableDetail:
         columns = [
             GraphColumnOut(
@@ -264,6 +324,7 @@ class Overlay:
             columns=columns,
             joins=self.joins(found.joins, found.name),
             notes=self.notes(found.name),
+            describes=self.describes(found),
         )
 
     def everything(self, not_applied: list[str]) -> DecisionsOut:
@@ -283,6 +344,12 @@ class Overlay:
             columns=[
                 ColumnDecisionOut(table=t, column=c, decision=d, waiting=self._differs(("column", t, c)))
                 for t, c, d in raw.get("columns", [])
+            ],
+            descriptions=[
+                DescriptionDecisionOut(
+                    table=t, code=c, description=s, decision=d, waiting=self._differs(("description", t, c, s))
+                )
+                for t, c, s, d in raw.get("descriptions", [])
             ],
             notes=[
                 GraphNoteOut(table=t, column=c, text=text, author=author, waiting=self._differs(("note", t, c)))

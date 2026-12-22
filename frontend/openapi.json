@@ -1529,6 +1529,13 @@
             "title": "Columns",
             "type": "array"
           },
+          "descriptions": {
+            "items": {
+              "$ref": "#/components/schemas/DescriptionDecisionOut"
+            },
+            "title": "Descriptions",
+            "type": "array"
+          },
           "joins": {
             "items": {
               "$ref": "#/components/schemas/JoinDecisionOut"
@@ -1558,11 +1565,89 @@
         "required": [
           "joins",
           "columns",
+          "descriptions",
           "notes",
           "waiting",
           "not_applied"
         ],
         "title": "DecisionsOut",
+        "type": "object"
+      },
+      "DescriptionDecisionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "table",
+          "code",
+          "description",
+          "decision",
+          "waiting"
+        ],
+        "title": "DescriptionDecisionOut",
+        "type": "object"
+      },
+      "DescriptionDecisionRequest": {
+        "additionalProperties": false,
+        "description": "Reject the column the graph links as saying what a code column's codes mean, or withdraw with\n`decision: null`.",
+        "properties": {
+          "code": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "description": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "table": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "code",
+          "description"
+        ],
+        "title": "DescriptionDecisionRequest",
         "type": "object"
       },
       "ErrorBody": {
@@ -2754,6 +2839,66 @@
         "title": "GraphColumnOut",
         "type": "object"
       },
+      "GraphDescribesOut": {
+        "additionalProperties": false,
+        "description": "A code column linked to its description, with what a person has decided about the pair since.\n\n`status` is the graph's; `decision` is as recorded now. They differ while `waiting`.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "codes": {
+            "title": "Codes",
+            "type": "integer"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "meanings": {
+            "items": {
+              "$ref": "#/components/schemas/MeaningView"
+            },
+            "title": "Meanings",
+            "type": "array"
+          },
+          "meanings_hidden": {
+            "title": "Meanings Hidden",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "description",
+          "status",
+          "codes",
+          "meanings",
+          "decision",
+          "waiting",
+          "meanings_hidden"
+        ],
+        "title": "GraphDescribesOut",
+        "type": "object"
+      },
       "GraphJoinOut": {
         "additionalProperties": false,
         "description": "A join as the graph has it, with what a person has decided about it since.\n\n`status` is the decision as it stands now. `usable` is still the graph's:\nwhether tasks would be made with it today. They differ while `waiting`.",
@@ -3037,6 +3182,13 @@
             "title": "Columns",
             "type": "array"
           },
+          "describes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDescribesOut"
+            },
+            "title": "Describes",
+            "type": "array"
+          },
           "is_view": {
             "title": "Is View",
             "type": "boolean"
@@ -3077,7 +3229,8 @@
           "rows",
           "columns",
           "joins",
-          "notes"
+          "notes",
+          "describes"
         ],
         "title": "GraphTableDetail",
         "type": "object"
@@ -3735,6 +3888,25 @@
           "workspaces"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MeaningView": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "meaning"
+        ],
+        "title": "MeaningView",
         "type": "object"
       },
       "MemberList": {
@@ -10489,6 +10661,118 @@
           }
         },
         "summary": "Read Decisions",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/connections/{connection_id}/graph/descriptions/decision": {
+      "put": {
+        "description": "Reject the column the graph links as saying what a code column's codes mean, or withdraw that.",
+        "operationId": "decide_description_api_workspaces__workspace_id__connections__connection_id__graph_descriptions_decision_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DescriptionDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Decide Description",
         "tags": [
           "graph"
         ]

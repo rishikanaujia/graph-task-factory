@@ -505,13 +505,15 @@ class GraphStore:
             ),
         )
 
-    def describes(self) -> list[dict[str, Any]]:
-        """Every code column linked to the column that describes it: `table`, `code`, `description`, `status`
-        and `meanings`, a dict of each code to its meaning. Rejected pairs too, with no meanings; sorted."""
+    def describes(self, table: str | None = None) -> list[dict[str, Any]]:
+        """Every code column linked to the column that describes it, of one table or of all: `table`, `code`,
+        `description`, `status` and `meanings`, a dict of each code to its meaning. Rejected pairs too, with no
+        meanings; sorted."""
         rows = self._run(
-            "MATCH (a:Column)-[d:DESCRIBES]->(b:Column) "
+            "MATCH (a:Column)-[d:DESCRIBES]->(b:Column) WHERE $table IS NULL OR a.table = $table "
             "RETURN a.table AS table, a.name AS code, b.name AS description, d.status AS status, "
-            "d.meanings AS meanings"
+            "d.meanings AS meanings",
+            {"table": table},
         )
         found = [
             {

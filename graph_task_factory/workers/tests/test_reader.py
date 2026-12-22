@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from graph_task_factory.engine.connectors import connect
 from graph_task_factory.engine.graph import BuildOptions, build_graph
 from graph_task_factory.engine.graph.decisions import Decisions, Note, pair
-from graph_task_factory.engine.models import ConnectionSettings
+from graph_task_factory.engine.models import ConnectionSettings, DatabaseType
 from graph_task_factory.workers import stores
 from graph_task_factory.workers.reader import ReaderSettings, SettingsError, create_app
 
@@ -282,3 +282,25 @@ def test_the_readers_settings_come_from_the_environment(tmp_path: Path) -> None:
     for bad in ({}, {"GTF_DATA_DIR": str(tmp_path), "GTF_READER_OPEN_STORES": "0"}):
         with pytest.raises(SettingsError, match="GTF_"):
             ReaderSettings.from_env(bad)
+
+
+def test_a_table_carries_its_linked_codes_with_the_first_of_their_meanings(
+    client: TestClient, data_dir: Path, sales_paths: tuple[Path, Path]
+) -> None:
+    """The sales graph links its regions' codes to their names; a rejected pair is listed as rejected, without
+    meanings; a table that links nothing has none (docs/product/R17.md)."""
+    settings = ConnectionSettings(type=DatabaseType.SQLITE, database=str(sales_paths[0]))
+    rejected = frozenset({(("customers", "customer_ref"), ("customers", "customer_name"))})
+    build = build_store(data_dir, settings, decisions=Decisions(rejected_descriptions=rejected))
+    base = f"/v1/stores/{CONNECTION}/{build}/table"
+    (regions,) = client.get(base, params={"name": "regions"}).json()["describes"]
+    assert (regions["code"], regions["description"], regions["status"], regions["codes"]) == (
+        "region_cd",
+        "region_name",
+        "linked",
+        6,
+    )
+    assert regions["meanings"][0] == {"code": "CE", "meaning": "Central"} and len(regions["meanings"]) == 6
+    (customers,) = client.get(base, params={"name": "customers"}).json()["describes"]
+    assert (customers["status"], customers["codes"], customers["meanings"]) == ("rejected", 0, [])
+    assert client.get(base, params={"name": "orders"}).json()["describes"] == []

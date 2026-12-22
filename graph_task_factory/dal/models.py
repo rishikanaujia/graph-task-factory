@@ -370,6 +370,22 @@ class ColumnDecision(Base):
     decided_at: Mapped[datetime] = _time()
 
 
+class DescriptionDecision(Base):
+    """What a person decided about a code column of a table and the column the graph links as saying what its codes
+    mean: rejected. Withdrawing the decision removes the row (docs/product/R17.md)."""
+
+    __tablename__ = "description_decisions"
+    __table_args__ = (CheckConstraint("decision IN ('rejected')", name="decision"),)
+
+    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"), primary_key=True)
+    table_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    code_column: Mapped[str] = mapped_column(Text, primary_key=True)
+    description_column: Mapped[str] = mapped_column(Text, primary_key=True)
+    decision: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at: Mapped[datetime] = _time()
+
+
 class GraphNote(Base):
     """What a person wrote about a table, or about one of its columns. One note for each."""
 

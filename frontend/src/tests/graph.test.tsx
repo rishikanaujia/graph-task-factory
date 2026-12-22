@@ -95,7 +95,7 @@ type Answer = { status: number; body?: unknown };
 let answers: Record<string, Answer>;
 let asked: string[];
 let sent: { method: string; path: string; body?: Record<string, unknown> }[];
-const DECIDED = { joins: [], columns: [], notes: [], waiting: 1, not_applied: [] };
+const DECIDED = { joins: [], columns: [], descriptions: [], notes: [], waiting: 1, not_applied: [] };
 
 function answer(status: number, body?: unknown): Answer {
   return { status, body };
@@ -199,6 +199,7 @@ describe("one table", () => {
         columns: [ID, COLUMN, EMAIL, UNREAD],
         joins: [DECLARED, FOUND],
         notes: [{ table: "orders", column: "", text: "One row for each order line.", author: "ada@example.com", waiting: false }],
+        describes: [],
       },
     });
   });
@@ -247,7 +248,7 @@ describe("one table", () => {
     query = `name=${encodeURIComponent(markup)}`;
     answers[`${GRAPH}/table?${new URLSearchParams({ name: markup })}`] = answer(200, {
       build: BUILD,
-      table: { name: markup, is_view: false, rows: 1, columns: [{ ...COLUMN, name: markup, role_reason: markup }], joins: [], notes: [{ table: markup, column: "", text: markup, author: "" }] },
+      table: { name: markup, is_view: false, rows: 1, columns: [{ ...COLUMN, name: markup, role_reason: markup }], joins: [], notes: [{ table: markup, column: "", text: markup, author: "" }], describes: [] },
     });
     const { container } = open(<TablePage />);
     expect(await screen.findByRole("heading", { name: markup })).toBeInTheDocument();
@@ -391,8 +392,8 @@ describe("deciding about joins", () => {
 
   it("adds a join between two columns chosen from the graph", async () => {
     asEditor();
-    const customers = { name: "customers", is_view: false, rows: 3000, columns: [{ ...COLUMN, name: "customer_id" }, { ...COLUMN, name: "tier" }], joins: [], notes: [] };
-    const orders = { name: "orders", is_view: false, rows: 20000, columns: [{ ...COLUMN, name: "loyalty" }], joins: [], notes: [] };
+    const customers = { name: "customers", is_view: false, rows: 3000, columns: [{ ...COLUMN, name: "customer_id" }, { ...COLUMN, name: "tier" }], joins: [], notes: [], describes: [] };
+    const orders = { name: "orders", is_view: false, rows: 20000, columns: [{ ...COLUMN, name: "loyalty" }], joins: [], notes: [], describes: [] };
     answers[`${GRAPH}/tables`] = answer(200, { build: BUILD, tables: [ORDERS, { ...ORDERS, name: "customers" }] });
     answers[`${GRAPH}/table?name=orders`] = answer(200, { build: BUILD, table: orders });
     answers[`${GRAPH}/table?name=customers`] = answer(200, { build: BUILD, table: customers });
@@ -430,7 +431,7 @@ describe("deciding about joins", () => {
 });
 
 describe("deciding about a column, and noting", () => {
-  const table = (columns: unknown[], notes: unknown[] = []) => ({ name: "orders", is_view: false, rows: 20000, columns, joins: [], notes });
+  const table = (columns: unknown[], notes: unknown[] = [], describes: unknown[] = []) => ({ name: "orders", is_view: false, rows: 20000, columns, joins: [], notes, describes });
 
   beforeEach(() => {
     query = "name=orders";
@@ -493,6 +494,58 @@ describe("deciding about a column, and noting", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save note" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: "PUT", path: `${GRAPH}/notes`, body: { table: "orders", column: "email", text: "Marked by its name." } });
+  });
+});
+
+describe("codes and what they mean", () => {
+  const MEANINGS = [{ code: "D", meaning: "Delivered" }, { code: "<b>O</b>", meaning: "<i>Open</i>" }];
+  const PAIR = { code: "status", description: "status_name", status: "linked", codes: 40, meanings: MEANINGS, decision: null, waiting: false, meanings_hidden: false };
+  const table = (describes: unknown[]) => ({ name: "orders", is_view: false, rows: 20000, columns: [COLUMN], joins: [], notes: [], describes });
+
+  beforeEach(() => {
+    query = "name=orders";
+    answers[`${GRAPH}/table?name=orders`] = answer(200, { build: BUILD, table: table([PAIR]) });
+    answers[`PUT ${GRAPH}/descriptions/decision`] = answer(200, DECIDED);
+  });
+
+  it("shows each pair with its first codes and meanings, as text, and gives a viewer nothing to decide with", async () => {
+    open(<TablePage />);
+    expect(await screen.findByRole("heading", { name: "status → status_name" })).toBeInTheDocument();
+    expect(screen.getByText("40 codes. Used to say what a code means.")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "The first 2 codes" })).toBeInTheDocument();
+    expect(screen.getByText("<i>Open</i>")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reject/ })).not.toBeInTheDocument();
+  });
+
+  it("lets an editor reject a pair and withdraw that, saying it waits for the next build", async () => {
+    asEditor();
+    open(<TablePage />);
+    const reject = await screen.findByRole("button", { name: "Reject status_name as what status means" });
+    answers[`${GRAPH}/table?name=orders`] = answer(200, { build: BUILD, table: table([{ ...PAIR, decision: "rejected", waiting: true }]) });
+    await userEvent.click(reject);
+    expect(await screen.findByText("40 codes. Rejected by a person; no longer used from the next build.")).toBeInTheDocument();
+    expect(sent[0]).toEqual({
+      method: "PUT",
+      path: `${GRAPH}/descriptions/decision`,
+      body: { table: "orders", code: "status", description: "status_name", decision: "rejected" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw the rejection of status_name for status" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ table: "orders", code: "status", description: "status_name", decision: null });
+  });
+
+  it("shows no meanings once a column of the pair is off limits", async () => {
+    answers[`${GRAPH}/table?name=orders`] = answer(200, { build: BUILD, table: table([{ ...PAIR, meanings: [], meanings_hidden: true }]) });
+    open(<TablePage />);
+    expect(await screen.findByText(/its meanings are not shown/)).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: /codes/ })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing about codes for a table that has none", async () => {
+    answers[`${GRAPH}/table?name=orders`] = answer(200, { build: BUILD, table: table([]) });
+    open(<TablePage />);
+    expect(await screen.findByRole("heading", { name: "orders" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Codes and what they mean" })).not.toBeInTheDocument();
   });
 });
 
