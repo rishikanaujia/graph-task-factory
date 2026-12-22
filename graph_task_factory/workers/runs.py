@@ -55,6 +55,7 @@ from graph_task_factory.engine.models import ConnectionSettings
 from graph_task_factory.engine.stages import package as package_stage
 from graph_task_factory.engine.stages.outline import OutlineOptions, Shape
 from graph_task_factory.engine.stages.propose import Proposal, ProposeResult, propose
+from graph_task_factory.engine.stages.trial import Trying
 from graph_task_factory.engine.stages.validate import scope_from_store
 from graph_task_factory.utils import task_package
 from graph_task_factory.utils.addresses import Resolver
@@ -178,6 +179,10 @@ def found_by_proposing(proposed: ProposeResult) -> dict[str, Any]:
         "proposed": len(proposed.proposals),
         "refused": [{"outline": o.describe(), "reason": why} for o, why in proposed.refused],
         "not_answered": [{"outline": o.describe(), "reason": why} for o, why in proposed.failed],
+        # Outlines whose own query, tried against the database, returned nothing or held a condition that changed
+        # nothing (docs/product/R17.md). Each check's sentence, never its data.
+        "tried": proposed.tried,
+        "dropped_when_tried": [{"outline": o.describe(), "reason": why} for o, why in proposed.dropped],
         "stopped": proposed.stopped,
     }
 
@@ -273,10 +278,12 @@ class _Work:
             raise _Abandoned
         return asked
 
-    def propose(self, store: GraphStore) -> ProposeResult:
-        """Have the proposals selected and keep them. Raises `_Abandoned` when they could not be kept."""
+    def propose(self, store: GraphStore, connector: Connector) -> ProposeResult:
+        """Have the proposals selected, each outline tried against the database first, and keep them. Raises
+        `_Abandoned` when they could not be kept."""
+        trying = Trying(connector, scope_from_store(store, self.options.trust_joins_from), self.options.limits)
         try:
-            proposed = propose(store, self.clients.designer, self.options.drawing)
+            proposed = propose(store, self.clients.designer, self.options.drawing, trying=trying)
         finally:
             # Whatever became of it, the designer was asked.
             self.spending.count()
@@ -356,7 +363,7 @@ class _Work:
                     limit = self.spending.stops()
                     if limit:
                         return STOPPED, f"Stopped before any task was proposed. {limit} {CAN_BE_STARTED_AGAIN}"
-                    proposed = self.propose(store)
+                    proposed = self.propose(store, connector)
                     if not proposed.proposals:
                         if proposed.stopped:
                             return "failed", f"No task was proposed: {proposed.stopped}."

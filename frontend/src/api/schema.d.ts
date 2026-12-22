@@ -3594,6 +3594,11 @@ export interface components {
          * @description What proposing found.
          */
         RunFoundOut: {
+            /**
+             * Dropped When Tried
+             * @default []
+             */
+            dropped_when_tried: components["schemas"]["LeftOutOut"][];
             /** Duplicates */
             duplicates: number;
             /** Not Answered */
@@ -3604,6 +3609,11 @@ export interface components {
             proposed: number;
             /** Refused */
             refused: components["schemas"]["LeftOutOut"][];
+            /**
+             * Tried
+             * @default false
+             */
+            tried: boolean;
         };
         /**
          * RunGraphOut

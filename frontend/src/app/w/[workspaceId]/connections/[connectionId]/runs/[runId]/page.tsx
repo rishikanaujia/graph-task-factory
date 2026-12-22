@@ -338,8 +338,23 @@ export default function RunPage() {
           <p>
             {count(found.outlines_drawn)} outlines drawn from the graph
             {found.duplicates > 0 ? `, ${count(found.duplicates)} more dropped as repeats` : ""}; {count(found.proposed)}{" "}
-            proposed as tasks.
+            proposed as tasks.{" "}
+            {found.tried
+              ? `Each was tried against the database before a model was asked about it; ${count(found.dropped_when_tried.length)} dropped.`
+              : "They were not tried against the database before a model was asked."}
           </p>
+          {found.dropped_when_tried.length > 0 ? (
+            <details className="task">
+              <summary>{count(found.dropped_when_tried.length)} dropped when their own query was tried against the database</summary>
+              <ul className="checks task-body">
+                {found.dropped_when_tried.map((o, n) => (
+                  <li key={n}>
+                    {o.outline} <span className="muted">{o.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           {found.refused.length > 0 ? (
             <details className="task">
               <summary>{count(found.refused.length)} the designer said nobody would ask</summary>

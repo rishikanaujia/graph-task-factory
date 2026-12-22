@@ -42,6 +42,7 @@ from graph_task_factory.engine.solvers import SolverKind, schema_text, tables_to
 from graph_task_factory.engine.stages import author as author_stage
 from graph_task_factory.engine.stages.outline import OutlineOptions
 from graph_task_factory.engine.stages.propose import Proposal, ProposeResult, propose
+from graph_task_factory.engine.stages.trial import Trying
 from graph_task_factory.engine.stages.validate import passed, scope_from_store, validate
 
 # After this many author calls in a row fail, the model is taken to be unusable and the run stops.
@@ -246,7 +247,7 @@ def run(
     options = options or RunOptions()
     started, queries_before = time.monotonic(), connector.queries_sent
     scope = scope_from_store(store, options.trust_joins_from)
-    proposed = propose(store, designer, options.drawing)
+    proposed = propose(store, designer, options.drawing, trying=Trying(connector, scope, options.limits))
     result = RunResult(
         proposed=proposed,
         author_provider=author.provider,

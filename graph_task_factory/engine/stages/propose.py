@@ -6,6 +6,10 @@ designer, is asked only to say what someone would want to know that the
 outline answers, and whether anyone would. It cannot add a table, change a
 join or pick a value.
 
+Given a connection, each outline is first tried against the database
+(`trial.py`): one whose own query returns nothing, or holds a condition that
+changes nothing, is dropped before the designer is asked about it.
+
 A proposal is not a task. It has no question and no SQL yet; those are written
 and checked by the next stages.
 """
@@ -20,10 +24,14 @@ from graph_task_factory.engine.errors import LLMError
 from graph_task_factory.engine.graph.store import GraphStore
 from graph_task_factory.engine.llm.base import LLMClient
 from graph_task_factory.engine.stages.outline import DrawResult, Outline, OutlineOptions, draw_outlines
+from graph_task_factory.engine.stages.trial import Trying, try_outline
 
 # Outlines drawn for each proposal wanted, so that refusals can be replaced
 # without drawing again.
 OVERDRAW = 2
+# ...and when outlines are tried first, enough for the trial to drop about half of them as well: it kept 60 of 120
+# drawn from the shipped sample (docs/product/R17.md). A guess for other databases.
+TRIED_OVERDRAW = 5
 # After this many designer calls in a row fail, the model is taken to be
 # unusable and proposing stops: the remaining calls would fail the same way.
 STOP_AFTER_FAILURES = 3
@@ -68,6 +76,9 @@ class ProposeResult:
     refused: list[tuple[Outline, str]] = field(default_factory=list)
     # Outlines for which the designer gave no usable answer, with the error.
     failed: list[tuple[Outline, str]] = field(default_factory=list)
+    # Whether outlines were tried against the database, and those the trial dropped, with why.
+    tried: bool = False
+    dropped: list[tuple[Outline, str]] = field(default_factory=list)
     drawn: DrawResult = field(default_factory=DrawResult)
     # The model that worded the intents, for the run's record (MOD-8).
     provider: str = ""
@@ -90,17 +101,23 @@ def propose(
     designer: LLMClient,
     options: OutlineOptions | None = None,
     skip: frozenset[str] = frozenset(),
+    trying: Trying | None = None,
 ) -> ProposeResult:
     """Up to `options.count` proposals from a graph store.
 
     More outlines than wanted are drawn, and the designer is asked about them
     in order until enough are accepted. An outline it refuses, or gives no
-    usable answer for, is recorded and left out.
+    usable answer for, is recorded and left out. With `trying`, each outline is
+    first tried against the database, and one the trial drops is recorded with
+    why and never shown to the designer.
     """
     options = options or OutlineOptions()
     wanted = options.count
-    drawn = draw_outlines(store, replace(options, count=wanted * OVERDRAW), skip)
-    result = ProposeResult(drawn=drawn, provider=designer.provider, model=designer.model)
+    if trying is not None:
+        options = replace(options, floors_beside_filters=True)
+    overdraw = TRIED_OVERDRAW if trying is not None else OVERDRAW
+    drawn = draw_outlines(store, replace(options, count=wanted * overdraw), skip)
+    result = ProposeResult(drawn=drawn, provider=designer.provider, model=designer.model, tried=trying is not None)
     # With marked columns' names kept from the models, a note a person wrote on such a column is kept
     # from them too: it names the column, and says something of what is in it.
     hidden = (
@@ -111,9 +128,16 @@ def propose(
         return (note["table"], note["column"]) in hidden
 
     failures_in_a_row = 0
-    for outline in drawn.outlines:
+    for drawn_outline in drawn.outlines:
         if len(result.proposals) >= wanted:
             break
+        outline = drawn_outline
+        if trying is not None:
+            tried = try_outline(drawn_outline, trying)
+            if tried.outline is None:
+                result.dropped.append((drawn_outline, tried.reason))
+                continue
+            outline = tried.outline
         try:
             prompt = designer_prompt(outline, [n for n in store.notes(outline.tables) if not unsaid(n)])
             answer = designer.generate(system=DESIGNER_SYSTEM, prompt=prompt, schema=Intent)

@@ -4908,6 +4908,14 @@
         "additionalProperties": false,
         "description": "What proposing found.",
         "properties": {
+          "dropped_when_tried": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LeftOutOut"
+            },
+            "title": "Dropped When Tried",
+            "type": "array"
+          },
           "duplicates": {
             "title": "Duplicates",
             "type": "integer"
@@ -4933,6 +4941,11 @@
             },
             "title": "Refused",
             "type": "array"
+          },
+          "tried": {
+            "default": false,
+            "title": "Tried",
+            "type": "boolean"
           }
         },
         "required": [

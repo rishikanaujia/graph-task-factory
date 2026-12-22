@@ -8,11 +8,16 @@ The parser is sqlglot. The database is still the judge of whether SQL is valid
 (the scope check asks it to plan the query); this module only has to
 understand the SQL well enough to check it. Where it cannot, it says so, and
 the check that asked treats that as a failure.
+
+It also writes one kind of SQL: the query an outline stands for (`outline_query`),
+which code runs to try an outline before a model is asked about it
+(docs/product/R17.md, section 6). That query is never a task's SQL.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import sqlglot
@@ -680,3 +685,91 @@ def listed_tables(reading: Reading) -> frozenset[str] | None:
                 return None
             tables.add(resolved[0])
     return frozenset(tables) if tables else None
+
+
+# The functions an outline's figure may be, as sqlglot builds them.
+_FIGURES: dict[str, type[exp.Func]] = {"sum": exp.Sum, "avg": exp.Avg, "min": exp.Min, "max": exp.Max}
+
+
+def _named(table: str, column: str) -> exp.Column:
+    return exp.column(column, table=table, quoted=True)
+
+
+def _table(name: str) -> exp.Table:
+    return exp.Table(this=exp.to_identifier(name, quoted=True))
+
+
+def _ordered(node: exp.Expression, desc: bool, dialect: str) -> exp.Ordered:
+    """Ordered as the database orders it by itself: without saying where nulls go, sqlglot writes it out for
+    each database, in MySQL as a CASE."""
+    ordering = sqlglot.Dialect.get_or_raise(dialect).NULL_ORDERING
+    nulls_first = ordering == ("nulls_are_large" if desc else "nulls_are_small")
+    return exp.Ordered(this=node, desc=desc, nulls_first=nulls_first)
+
+
+def _figure(function: str, measure: tuple[str, str] | None) -> exp.Expression:
+    if function == "count" or measure is None:
+        return exp.Count(this=exp.Star())
+    if function not in _FIGURES:
+        raise SqlError(f"No figure is written as {function!r}.")
+    return _FIGURES[function](this=_named(*measure))
+
+
+def _compared(c: Condition) -> exp.Expression:
+    column = _named(c.table, c.column)
+    # Sorted, so that the same outline always writes the same query.
+    values = [exp.Literal.string(v) for v in sorted(c.values)]
+    if c.op in ("in", "not in"):
+        listed = exp.In(this=column, expressions=values)
+        return exp.Not(this=listed) if c.op == "not in" else listed
+    if len(values) != 1:
+        raise SqlError(f"A condition {c.op!r} compares one value, not {len(values)}.")
+    if c.op == "=":
+        return exp.EQ(this=column, expression=values[0])
+    if c.op == "<>":
+        return exp.NEQ(this=column, expression=values[0])
+    raise SqlError(f"No condition is written as {c.op!r}.")
+
+
+def outline_query(
+    database_type: DatabaseType,
+    root: str,
+    joins: Sequence[tuple[str, str, str, str]] = (),
+    conditions: Sequence[Condition] = (),
+    listed: Sequence[tuple[str, str]] = (),
+    distinct: bool = False,
+    grouped: tuple[str, str] | None = None,
+    figures: Sequence[tuple[str, tuple[str, str] | None]] = (),
+    at_least: int | None = None,
+    top: int | None = None,
+) -> str:
+    """The query an outline stands for, from plain names and values, every name quoted for the dialect.
+
+    Joins are (from table, from column, to table, to column), each an inner join from a table already read.
+    With `grouped`, the query returns that column and each figure for each of its groups, keeps only the groups
+    of at least `at_least` rows, and with `top` the highest groups by the first figure; otherwise it lists
+    `listed`. Code builds it from what the graph holds, so nothing in it is a model's (docs/product/R17.md)."""
+    if grouped is not None:
+        group = _named(*grouped)
+        said = [exp.alias_(_figure(fn, on), f"figure_{n}", quoted=True) for n, (fn, on) in enumerate(figures, 1)]
+        query = exp.select(group, *said)
+    else:
+        query = exp.select(*(_named(*c) for c in listed))
+        if distinct:
+            query = query.distinct()
+    dialect = DIALECTS[database_type]
+    query = query.from_(_table(root))
+    for from_table, from_column, to_table, to_column in joins:
+        on = exp.EQ(this=_named(from_table, from_column), expression=_named(to_table, to_column))
+        query = query.join(_table(to_table), on=on)
+    if conditions:
+        query = query.where(exp.and_(*(_compared(c) for c in conditions)))
+    if grouped is not None:
+        query = query.group_by(_named(*grouped))
+        if at_least is not None:
+            query = query.having(exp.GTE(this=exp.Count(this=exp.Star()), expression=exp.Literal.number(at_least)))
+        if top is not None and figures:
+            # The second key fixes the order of groups with the same figure, so the same groups are kept every time.
+            first = _ordered(_figure(*figures[0]), True, dialect)
+            query = query.order_by(first, _ordered(_named(*grouped), False, dialect)).limit(top)
+    return query.sql(dialect=dialect)

@@ -82,10 +82,11 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | GEN-11 | No outline filters on, returns or aggregates a column marked as personal data. It may join on one where the workspace allows it | M | 0 |
 | GEN-12 | The values of a marked column are never sent to a model. Where the workspace chooses, neither is its name, and no task then joins on it | M | 0 |
 | GEN-13 | An outline has a root table; joins are followed only from the many side to the unique side, so the root's rows are never multiplied. Joins with no unique side are used only when asked for | M | 0 |
-| GEN-14 | The same graph, options and seed draw the same outlines | M | 0 |
+| GEN-14 | The same graph, options and seed draw the same outlines; where outlines are tried against the database (GEN-18), with the same data | M | 0 |
 | GEN-15 | A run is made in two steps, proposing and working one proposal into a decided task, so that it can be stored as it goes; a stored proposal read back is worked to the same task | M | 1 |
 | GEN-16 | A task can be stopped between two attempts; a stopped task has no outcome and nothing of it is kept | M | 1 |
 | GEN-17 | A task the author gave no usable answer for is reported as not written, apart from tasks the checks rejected | M | 1 |
+| GEN-18 | Before a model is asked about an outline, code runs the query the outline stands for through checks 1, 2, 3 and 6 against the database, and drops the outline, with the check's sentence, if it fails or cannot be run. A floor on groups' counts is set from the counts that query finds. That query is never shown to a model, stored or packaged, and decides no task (docs/product/R17.md) | M | 1 |
 
 ## 5. Validation (VAL)
 

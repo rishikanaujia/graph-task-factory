@@ -233,6 +233,9 @@ class OutlineOptions:
     # count. Both guesses, to be set by what is measured on BEAVER's warehouse (docs/product/R17.md).
     second_measure_share: float = 0.3
     keep_groups_share: float = 0.25
+    # Whether a floor on groups' counts may be drawn beside filters. Only when each outline is tried against the
+    # database before it is kept, which sets the floor from the counts after the filters (`stages/trial.py`).
+    floors_beside_filters: bool = False
     seed: int = 7
     # Attempts made per outline wanted before giving up on the rest.
     attempts_per_outline: int = 40
@@ -524,12 +527,12 @@ def _filter_on(
 _LEAST_FLOOR = 2
 
 
-def _count_floor(values: list[tuple[str, int]]) -> int | None:
-    """The median of the rows each of a group column's values has in the graph, as the least count a group keeps
-    (docs/product/R17.md). It is drawn only on an outline with no filter, grouped on the root's own column, where
-    the graph's counts are the groups' counts: then the floor keeps at least half the groups. The graph holds no
-    totals, so a floor on a total is never drawn. None when the column has fewer than two values, when the median
-    is below `_LEAST_FLOOR`, or when it would keep every group, which check 6 refuses."""
+def count_floor(values: list[tuple[str, int]]) -> int | None:
+    """The median of groups' counts, as the least count a group keeps (docs/product/R17.md): at least half the
+    groups reach it. Drawing gives it the graph's count of each value of a column of the root, which are the
+    groups' counts only with no filter; trying an outline gives it the counts its query finds, after the filters
+    (`stages/trial.py`). The graph holds no totals, so a floor on a total is never drawn. None for fewer than two
+    groups, a median below `_LEAST_FLOOR`, or one every group reaches, which check 6 refuses."""
     if len(values) < 2:
         return None
     counts = [n for _, n in values]
@@ -546,11 +549,13 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     if shape is Shape.JOIN and not joins:
         return "no trusted join leads from the table"
 
-    # A floor on groups' counts is drawn only with no filter, decided before any is drawn: the graph's count of
-    # each value is a group's count only before filters, and with them a floor kept no group in 17 of 21 outlines
-    # measured on the shipped sample (docs/product/R17.md).
+    # Untried, a floor on groups' counts is drawn only with no filter, decided before any is drawn: the graph's
+    # count of each value is a group's count only before filters, and with them a floor kept no group in 17 of 21
+    # outlines measured on the shipped sample (docs/product/R17.md). Tried, it is drawn beside filters, and the
+    # trial sets it from the counts after them.
     floor_wanted = shape in (Shape.AGGREGATE, Shape.RANKING) and rng.random() < options.keep_groups_share
-    filters = () if floor_wanted else tuple(_filters(graph, tables, joins, options, rng))
+    alone = floor_wanted and not options.floors_beside_filters
+    filters = () if alone else tuple(_filters(graph, tables, joins, options, rng))
     if shape is Shape.FILTER and not filters:
         return "no value to filter on"
 
@@ -589,7 +594,7 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
             second = OutlineMeasure(function=picked_fn, measure=picked_on)
         at_least = None
         if floor_wanted and group.table == root:
-            at_least = _count_floor(graph.values(group.table, group.column))
+            at_least = count_floor(graph.values(group.table, group.column))
         returns = OutlineReturn(
             columns=((group.table, group.column),),
             function=function,

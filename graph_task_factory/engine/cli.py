@@ -35,12 +35,14 @@ The only place in the engine that prints.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import os
 import sys
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -63,7 +65,9 @@ from graph_task_factory.engine.solvers import SolverKind
 from graph_task_factory.engine.solvers.grounding import describe, ground
 from graph_task_factory.engine.stages import package as package_stage
 from graph_task_factory.engine.stages.outline import Outline, OutlineOptions, Shape, draw_outlines
-from graph_task_factory.engine.stages.propose import propose
+from graph_task_factory.engine.stages.propose import TRIED_OVERDRAW, propose
+from graph_task_factory.engine.stages.trial import Trying, try_outline
+from graph_task_factory.engine.stages.validate import scope_from_store
 from graph_task_factory.utils import export_records, task_package
 from graph_task_factory.utils.task_package import PackageError
 
@@ -155,6 +159,8 @@ def _parser() -> argparse.ArgumentParser:
         help="Also use joins with no unique side, which multiply rows",
     )
     propose.add_argument("--no-designer", action="store_true", help="Only draw the outlines; ask no model")
+    # Optional here: with a connection, each outline is tried against the database before it is kept.
+    _connection_arguments(propose, required=False)
 
     run = commands.add_parser("run", help="Generate tasks from a graph store and validate each against the database.")
     _connection_arguments(run)
@@ -205,9 +211,9 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _connection_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--type", required=True, choices=[t.value for t in DatabaseType])
-    parser.add_argument("--database", required=True, help="Database name; for sqlite, the path of the file")
+def _connection_arguments(parser: argparse.ArgumentParser, required: bool = True) -> None:
+    parser.add_argument("--type", required=required, choices=[t.value for t in DatabaseType])
+    parser.add_argument("--database", required=required, help="Database name; for sqlite, the path of the file")
     parser.add_argument("--host", default="")
     parser.add_argument("--port", type=int)
     parser.add_argument("--user", default="")
@@ -461,18 +467,41 @@ def _propose(args: argparse.Namespace) -> int:
         max_filters=args.max_filters,
         allow_many_to_many=args.allow_many_to_many,
     )
-    with GraphStore.open(args.store) as store:
-        if args.no_designer:
+    if bool(args.type) != bool(args.database):
+        print("error: to try outlines against a database, give both --type and --database", file=sys.stderr)
+        return EXIT_USAGE
+    dropped: list[tuple[Outline, str]] = []
+    with contextlib.ExitStack() as opened:
+        store = opened.enter_context(GraphStore.open(args.store))
+        trying = None
+        if args.type:
+            connector = opened.enter_context(connect(_settings(args)))
+            trying = Trying(connector, scope_from_store(store, options.trust_joins_from))
+        if args.no_designer and trying is None:
             drawn = draw_outlines(store, options)
             for i, outline in enumerate(drawn.outlines, 1):
                 _print_outline(i, outline)
             proposals, refused, failed, stopped, who = len(drawn.outlines), [], [], "", ""
+        elif args.no_designer:
+            wider = replace(options, count=options.count * TRIED_OVERDRAW, floors_beside_filters=True)
+            drawn, kept = draw_outlines(store, wider), 0
+            for outline in drawn.outlines:
+                if kept == options.count:
+                    break
+                tried = try_outline(outline, trying)
+                if tried.outline is None:
+                    dropped.append((outline, tried.reason))
+                    continue
+                kept += 1
+                _print_outline(kept, tried.outline)
+            proposals, refused, failed, stopped, who = kept, [], [], "", ""
         else:
             load_dotenv(Path.cwd() / ".env", override=False)
             settings = ModelSettings.from_env(os.environ)
             designer = client_for(settings.for_role(Role.DESIGNER), settings)
-            result = propose(store, designer, options)
+            result = propose(store, designer, options, trying=trying)
             drawn, refused, failed, stopped = result.drawn, result.refused, result.failed, result.stopped
+            dropped = result.dropped
             proposals, who = len(result.proposals), f" Designer: {result.provider} {result.model}."
             for i, p in enumerate(result.proposals, 1):
                 _print_outline(i, p.outline)
@@ -488,6 +517,12 @@ def _propose(args: argparse.Namespace) -> int:
     print(f"Tables used: {drawn.tables_used} of {drawn.tables_available} that could start an outline.")
     for reason, n in drawn.dead_ends.items():
         print(f"{n} attempts ended early: {reason}.")
+    if args.type:
+        print(f"Each outline was tried against the database first; {len(dropped)} dropped:")
+        for outline, reason in dropped:
+            print(f"  {reason}\n     {outline.describe()}")
+    else:
+        print("The outlines were not tried against the database. Give a connection (--type, --database) to try them.")
     if stopped:
         print(f"Stopped early: {stopped}", file=sys.stderr)
         return EXIT_FAILED
