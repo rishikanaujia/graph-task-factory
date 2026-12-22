@@ -25,7 +25,7 @@ from graph_task_factory.engine.stages.outline import (
     Shape,
     draw_outlines,
 )
-from graph_task_factory.engine.stages.propose import Intent, propose
+from graph_task_factory.engine.stages.propose import Intent, designer_prompt, propose
 from graph_task_factory.engine.stages.trial import Trying, query_for, try_outline
 from graph_task_factory.engine.stages.validate import scope_from_store
 
@@ -191,11 +191,12 @@ def test_proposing_with_a_connection_asks_the_designer_only_about_outlines_the_t
 
     with GraphStore.open(sales_paths[1]) as store:
         result = propose(store, Designer([]), OutlineOptions(count=6), trying=trying)
+        shown = [designer_prompt(p.outline, store.notes(p.outline.tables)) for p in result.proposals]
         untried = propose(store, Designer([]), OutlineOptions(count=2))
     assert result.tried and result.dropped and len(result.proposals) == 6
     assert all(reason.startswith("Tried against the database:") for _, reason in result.dropped)
-    for outline, _ in result.dropped:
-        assert not any(outline.describe() in prompt for prompt in asked)
+    # The designer was asked about the proposals and nothing else, each once.
+    assert asked[: len(shown)] == shown
     for p in result.proposals:
         assert try_outline(p.outline, trying).outline == p.outline
     assert not untried.tried and not untried.dropped

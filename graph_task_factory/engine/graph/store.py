@@ -25,6 +25,7 @@ The only module that imports Relate or contains Cypher.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -484,6 +485,45 @@ class GraphStore:
                 for j in joins
             ),
         )
+
+    def write_describes(self, pairs: Iterable[dict[str, Any]]) -> None:
+        """Link code columns to the columns that say what their codes mean (GRF-9). Each row: `table`, `code`,
+        `description`, `status` (`linked`, or `rejected` by a person) and `meanings`, a list of [code, meaning]
+        as stored, empty for a rejected pair. The meanings are kept as one JSON text."""
+        self._require_writable()
+        self._write_all(
+            "UNWIND $rows AS r MATCH (a:Column {key: r.code}), (b:Column {key: r.description}) "
+            "CREATE (a)-[:DESCRIBES {status: r.status, meanings: r.meanings}]->(b)",
+            (
+                {
+                    "code": column_key(p["table"], p["code"]),
+                    "description": column_key(p["table"], p["description"]),
+                    "status": p["status"],
+                    "meanings": json.dumps([list(m) for m in p["meanings"]]),
+                }
+                for p in pairs
+            ),
+        )
+
+    def describes(self) -> list[dict[str, Any]]:
+        """Every code column linked to the column that describes it: `table`, `code`, `description`, `status`
+        and `meanings`, a dict of each code to its meaning. Rejected pairs too, with no meanings; sorted."""
+        rows = self._run(
+            "MATCH (a:Column)-[d:DESCRIBES]->(b:Column) "
+            "RETURN a.table AS table, a.name AS code, b.name AS description, d.status AS status, "
+            "d.meanings AS meanings"
+        )
+        found = [
+            {
+                "table": r["table"],
+                "code": r["code"],
+                "description": r["description"],
+                "status": r["status"],
+                "meanings": {c: m for c, m in json.loads(r["meanings"] or "[]")},
+            }
+            for r in rows
+        ]
+        return sorted(found, key=lambda r: (r["table"], r["code"]))
 
     def mark_declared_joins(self, marks: Iterable[dict[str, Any]]) -> None:
         """Set what a person decided, or what a setting forbids, on joins the database declares.

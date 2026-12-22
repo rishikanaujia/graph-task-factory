@@ -91,6 +91,10 @@ class OutlineFilterView(_Lenient):
     kind: str = "equals"
     # one_of: the list's other values. flag: the column's other value.
     others: list[str] = []
+    # A code read through its lookup: "code" (the filter is on the code; `means` is its meaning) or "meaning" (the
+    # filter is on the lookup's description; `means` is the code). "" for neither, as before lookups.
+    lookup: str = ""
+    means: str = ""
 
 
 class OutlineReturnView(_Lenient):

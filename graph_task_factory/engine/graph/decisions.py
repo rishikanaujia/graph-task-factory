@@ -50,6 +50,9 @@ class Decisions:
     # Columns the rules did not mark and a person says are personal data.
     marked_columns: frozenset[Ref] = frozenset()
     notes: tuple[Note, ...] = ()
+    # Codes a person says the column found for them does not describe: (code column, description column), both of
+    # one table. Kept as rejected, and never used (GRF-9).
+    rejected_descriptions: frozenset[tuple[Ref, Ref]] = frozenset()
 
     @property
     def joins_to_use(self) -> frozenset[Pair]:

@@ -335,6 +335,10 @@ def _graph(args: argparse.Namespace) -> int:
             print(f"{n} pairs were not measured: {reason}.")
         if report.noise_names:
             print(f"Column names shared by too many tables to say which join: {', '.join(report.noise_names)}")
+        rejected = f", {report.descriptions_rejected} rejected by a person" if report.descriptions_rejected else ""
+        print(f"Code columns linked to what their codes mean: {report.codes_described}{rejected}.")
+        for why in report.descriptions_not_read:
+            print(f"  not read: {why}")
     if report.columns_truncated:
         print(f"{report.columns_truncated} indexed columns have more distinct values than the cap per column.")
     if report.tables_sampled:
@@ -449,6 +453,8 @@ def _print_outline(number: int, outline: Outline) -> None:
         hard.append("two figures per group")
     if f.keeps_groups:
         hard.append("groups kept by their count")
+    if f.lookup:
+        hard.append("a code read through its lookup")
     print(f"{number:>3}. [{outline.shape.value}, {f.difficulty}: {', '.join(hard)}]")
     print(f"     {outline.describe()}")
 

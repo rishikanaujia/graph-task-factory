@@ -97,9 +97,12 @@ def test_a_filter_keeps_some_rows_and_leaves_some_out(sales_store: Path) -> None
         rows = {t["name"]: t["rows"] for t in store.snapshot_tables()}
         for o in draw_outlines(store, OutlineOptions(count=60)).outlines:
             for f in o.filters:
-                stored = dict(store.values_of(f.table, f.column))
-                assert all(v in stored and stored[v] >= 5 for v in f.compared)
-                assert f.rows == sum(stored[v] for v in f.compared) <= 0.9 * rows[f.table]
+                # A filter on a lookup's meaning is drawn from the code it stands for, in the coded column.
+                table, column = f.through if f.lookup == "meaning" and f.through else (f.table, f.column)
+                compared = (f.means,) if f.lookup == "meaning" else f.compared
+                stored = dict(store.values_of(table, column))
+                assert all(v in stored and stored[v] >= 5 for v in compared)
+                assert f.rows == sum(stored[v] for v in compared) <= 0.9 * rows[table]
                 assert f.homes == max(len(store.find_value(v)) for v in f.compared)
 
 
@@ -186,7 +189,9 @@ def test_facets_are_read_from_the_outline(sales_store: Path) -> None:
             f.lists_or_exclusions,
             f.second_measure,
             f.keeps_groups,
+            f.lookup,
         )
+        assert f.lookup == any(x.lookup for x in o.filters)
 
 
 def test_every_kind_of_filter_is_drawn_each_on_a_column_of_its_own(sales_store: Path) -> None:

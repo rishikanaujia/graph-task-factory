@@ -81,6 +81,13 @@ class OutlineFilter(_Model):
     kind: FilterKind = FilterKind.EQUALS
     # one_of: the list's other values. flag: the column's other value, which the SQL does not compare with.
     others: tuple[str, ...] = ()
+    # A code read through its lookup (GRF-9, docs/product/R17.md): "" for none; "code" when the filter compares the
+    # code and the question says what it means; "meaning" when the filter compares the lookup's description,
+    # reached by a join from the coded column. `means` is then the meaning, or the code it stands for; `through` the
+    # description column, or the coded column.
+    lookup: str = ""
+    means: str = ""
+    through: tuple[str, str] | None = None
 
     @property
     def compared(self) -> tuple[str, ...]:
@@ -100,6 +107,18 @@ class OutlineFilter(_Model):
             return (
                 f"Filter {where} = '{self.value}' ({self.rows:,} rows). {where} is a flag, holding only "
                 f"'{self.value}'{other}: the question says what being '{self.value}' means, never the stored value."
+            )
+        if self.lookup == "code" and self.through:
+            said = f"{self.through[0]}.{self.through[1]}"
+            return (
+                f"Filter {where} = '{self.value}' ({self.rows:,} rows). The code '{self.value}' means "
+                f"'{self.means}' ({said}): the question says '{self.means}', never the code."
+            )
+        if self.lookup == "meaning" and self.through:
+            coded = f"{self.through[0]}.{self.through[1]}"
+            return (
+                f"Filter {where} = '{self.value}' ({self.rows:,} rows of {self.through[0]}): the meaning of the code "
+                f"'{self.means}' of {coded}, through the lookup table {self.table}."
             )
         return f"Filter {where} = '{self.value}' ({self.rows:,} rows)."
 
@@ -149,6 +168,8 @@ class Facets(_Model):
     # Whether each group has a second figure, and whether groups are kept by their count (docs/product/R17.md).
     second_measure: bool = False
     keeps_groups: bool = False
+    # Whether a filter's code is read through its lookup (GEN-5).
+    lookup: bool = False
 
 
 class Outline(_Model):
@@ -275,15 +296,17 @@ def difficulty(
     lists_or_exclusions: int = 0,
     second_measure: bool = False,
     keeps_groups: bool = False,
+    lookup: bool = False,
 ) -> str:
     """Easy, medium or hard from what the graph says: one point per join, one
     when a filtered value is in more than three columns, one for a code, one for
     each filter past the first, one for each list of values or value left out,
-    one for a second figure per group and one for keeping groups by their count.
+    one for a second figure per group, one for keeping groups by their count and
+    one for a code read through its lookup.
     The points added by docs/product/R17.md are a guess until measured on
     BEAVER's warehouse; an outline with none of them scores as before."""
     points = joins + (1 if ambiguity > 3 else 0) + (1 if code else 0) + max(0, filters - 1) + lists_or_exclusions
-    points += int(second_measure) + int(keeps_groups)
+    points += int(second_measure) + int(keeps_groups) + int(lookup)
     return "easy" if points <= 1 else "medium" if points == 2 else "hard"
 
 
@@ -352,6 +375,15 @@ class _Graph:
                     confidence=j["confidence"],
                 )
             )
+        # Coded columns: each column a usable join leads from to a code column the graph links to its description,
+        # with that join, the description column and each code's meaning (GRF-9). A rejected pair is not used.
+        self.lookups: dict[tuple[str, str], tuple[OutlineJoin, str, dict[str, str]]] = {}
+        described = {(d["table"], d["code"]): d for d in store.describes() if d["status"] == "linked"}
+        for joins_out in self.out.values():
+            for j in joins_out:
+                d = described.get((j.to_table, j.to_column))
+                if d is not None:
+                    self.lookups[(j.from_table, j.from_column)] = (j, d["description"], d["meanings"])
         # Columns the graph found sharing values, directly or through other columns, are one family: every join edge
         # counts, whatever its status or confidence. This is not whether a join may be used (that is `usable_join`)
         # but whether columns hold the same kind of value, so that two filters on them say the same thing twice or
@@ -432,7 +464,12 @@ _COLUMNS_PER_FILTER = 8
 
 
 def _filters(
-    graph: _Graph, tables: list[str], joins: list[OutlineJoin], options: OutlineOptions, rng: random.Random
+    graph: _Graph,
+    tables: list[str],
+    joins: list[OutlineJoin],
+    options: OutlineOptions,
+    rng: random.Random,
+    may_join: bool = True,
 ) -> list[OutlineFilter]:
     """Up to `options.max_filters` filters on the tables, each on a column of its own: stored values that
     keep some rows and leave some out. The first is never a value left out, which says nothing alone, and no
@@ -446,9 +483,25 @@ def _filters(
             break
         if any(_decided((f.table, f.column), (c.table, c.column), graph, joins) for c in chosen):
             continue
-        made = _filter_on(graph, f, options, rng, first=not chosen)
-        if made is not None:
-            chosen.append(made)
+        # A filter on a lookup's meaning decides which of its rows each row meets: no other filter on that table.
+        if any(c.lookup == "meaning" and c.table == f.table for c in chosen):
+            continue
+        made = _filter_on(graph, f, options, rng, first=not chosen, may_join=may_join)
+        if made is None:
+            continue
+        if made.lookup == "meaning" and made.through is not None:
+            if any(
+                c.table == made.table or _decided((made.table, made.column), (c.table, c.column), graph, joins)
+                for c in chosen
+            ):
+                continue
+            # The lookup table is reached by the join from the coded column, which the outline then follows.
+            join = graph.lookups[made.through][0]
+            if join not in joins:
+                joins.append(join)
+            if join.to_table not in tables:
+                tables.append(join.to_table)
+        chosen.append(made)
     return chosen
 
 
@@ -472,7 +525,7 @@ def _decided(a: tuple[str, str], b: tuple[str, str], graph: _Graph, joins: list[
 
 
 def _filter_on(
-    graph: _Graph, f: ColumnFacts, options: OutlineOptions, rng: random.Random, first: bool
+    graph: _Graph, f: ColumnFacts, options: OutlineOptions, rng: random.Random, first: bool, may_join: bool = True
 ) -> OutlineFilter | None:
     """A filter on one column, of a kind its values allow (docs/product/R17.md), or None."""
     total = graph.rows.get(f.table, 0)
@@ -520,7 +573,32 @@ def _filter_on(
         if not total or sum(n for _, n in picked) <= options.max_filter_share * total:
             return made(kind, picked)
         kind = FilterKind.EQUALS
-    return made(kind, [rng.choice(fitting)])
+    chosen = made(kind, [rng.choice(fitting)])
+    return _through_lookup(graph, chosen, rng, may_join) if kind is FilterKind.EQUALS else chosen
+
+
+def _through_lookup(graph: _Graph, f: OutlineFilter, rng: random.Random, may_join: bool) -> OutlineFilter:
+    """A plain filter on a coded column, read through its lookup where the code has a meaning: on the code with
+    its meaning said, or on the meaning through the lookup table, one or the other at random (docs/product/R17.md,
+    section 3); only on the code where the outline may not join another table. Otherwise the filter as it is."""
+    found = graph.lookups.get((f.table, f.column))
+    meaning = found[2].get(f.value) if found else None
+    if found is None or not meaning:
+        return f
+    join, description, _ = found
+    if not may_join or rng.random() < 0.5:
+        return f.model_copy(update={"lookup": "code", "means": meaning, "through": (join.to_table, description)})
+    return OutlineFilter(
+        table=join.to_table,
+        column=description,
+        value=meaning,
+        rows=f.rows,
+        homes=len(graph.store.find_value(meaning)),
+        spelling=spelling(meaning),
+        lookup="meaning",
+        means=f.value,
+        through=(f.table, f.column),
+    )
 
 
 # A floor of one row keeps every group, so it says nothing.
@@ -555,7 +633,9 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     # trial sets it from the counts after them.
     floor_wanted = shape in (Shape.AGGREGATE, Shape.RANKING) and rng.random() < options.keep_groups_share
     alone = floor_wanted and not options.floors_beside_filters
-    filters = () if alone else tuple(_filters(graph, tables, joins, options, rng))
+    # A filter outline stays in one table, so it reads a code's meaning only on the code.
+    may_join = shape is not Shape.FILTER and options.max_joins >= 1
+    filters = () if alone else tuple(_filters(graph, tables, joins, options, rng, may_join))
     if shape is Shape.FILTER and not filters:
         return "no value to filter on"
 
@@ -621,6 +701,7 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
     code = any(f.spelling == "code" for f in final_filters)
     varied = sum(1 for f in final_filters if f.kind in (FilterKind.ONE_OF, FilterKind.NOT))
     second, keeps = returns.second is not None, returns.at_least is not None
+    lookup = any(f.lookup for f in final_filters)
     return Outline(
         shape=shape,
         root=root,
@@ -633,11 +714,12 @@ def _draw_one(graph: _Graph, shape: Shape, root: str, options: OutlineOptions, r
             value_ambiguity=ambiguity,
             code_spelling=code,
             shape=shape,
-            difficulty=difficulty(len(final_joins), ambiguity, code, len(final_filters), varied, second, keeps),
+            difficulty=difficulty(len(final_joins), ambiguity, code, len(final_filters), varied, second, keeps, lookup),
             filters=len(final_filters),
             lists_or_exclusions=varied,
             second_measure=second,
             keeps_groups=keeps,
+            lookup=lookup,
         ),
         signature=signature(shape, used_tables, final_joins, final_filters, keeps),
     )

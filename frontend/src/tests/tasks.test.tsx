@@ -80,9 +80,9 @@ const PACKAGE = {
     tables: ["orders", "stores"],
     joins: [JOIN],
     filters: [
-      { table: "orders", column: "channel", value: "Web", rows: 40, kind: "equals", others: [] },
-      { table: "orders", column: "status", value: "OPEN", rows: 12, kind: "one_of", others: ["HELD"] },
-      { table: "stores", column: "region", value: "North", rows: 9, kind: "not", others: [] },
+      { table: "orders", column: "channel", value: "Web", rows: 40, kind: "equals", others: [], lookup: "", means: "" },
+      { table: "orders", column: "status", value: "OPEN", rows: 12, kind: "one_of", others: ["HELD"], lookup: "", means: "" },
+      { table: "stores", column: "region", value: "North", rows: 9, kind: "not", others: [], lookup: "", means: "" },
     ],
     returns: { columns: [["stores", "name"]] as [string, string][], function: null, measure: null, limit: null },
   },
@@ -193,6 +193,8 @@ describe("what the task screens say", () => {
     expect(filterValues({ value: "A" })).toBe("A");
     expect(filterValues({ kind: "flag", value: "Y", others: ["N"] })).toBe("Y");
     expect(filterValues({ kind: "one_of", value: "Web", others: ["Phone", "Store"] })).toBe("Web, Phone, Store");
+    expect(filterValues({ value: "CRK", lookup: "code", means: "Cork" })).toBe("CRK, meaning Cork");
+    expect(filterValues({ value: "Cork", lookup: "meaning", means: "CRK" })).toBe("Cork, for the code CRK");
   });
 
   it("shows a missing value as such, and says how much of a result is on the page", () => {

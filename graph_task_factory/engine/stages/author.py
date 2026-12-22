@@ -42,6 +42,8 @@ The SQL:
 - Write a list of values as column IN (...) holding exactly the values given; a value left out as \
 column <> 'value'.
 - For a flag, the question says what the flag means ("offered in the fall"), never its stored value.
+- When the outline says what a code means, the question says the meaning ("unknown"), never the code; \
+the SQL compares the column with the code as given.
 - Join only on the column pairs given. Add no other table.
 - Return every figure the outline names for each group, the first one first.
 - When the outline keeps only the groups of at least N rows, write HAVING COUNT(*) >= N, with N as given.

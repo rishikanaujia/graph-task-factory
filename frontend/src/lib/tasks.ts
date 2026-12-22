@@ -129,8 +129,18 @@ export function filterKind(kind: string | null | undefined): string {
 }
 
 /** The stored values a filter compares with: a list's every value; for a flag or any other, its one value. */
-export function filterValues(filter: { kind?: string | null; value: string; others?: string[] | null }): string {
-  return filter.kind === "one_of" ? [filter.value, ...(filter.others ?? [])].join(", ") : filter.value;
+export function filterValues(filter: {
+  kind?: string | null;
+  value: string;
+  others?: string[] | null;
+  lookup?: string | null;
+  means?: string | null;
+}): string {
+  if (filter.kind === "one_of") return [filter.value, ...(filter.others ?? [])].join(", ");
+  // A code read through its lookup says what it stands for (docs/product/R17.md).
+  if (filter.lookup === "code" && filter.means) return `${filter.value}, meaning ${filter.means}`;
+  if (filter.lookup === "meaning" && filter.means) return `${filter.value}, for the code ${filter.means}`;
+  return filter.value;
 }
 
 /** Hand a downloaded file to the browser to keep. The address made for it is let go straight after. */
