@@ -42,7 +42,7 @@ def test_a_snapshot_holds_every_decision_sorted_and_is_the_same_for_the_same_dec
     db: Session, connection: Connection
 ) -> None:
     """Joins with their columns in stored order, columns, and notes with their author; empty when nothing is decided."""
-    assert decisions.snapshot(db, connection.id) == {"joins": [], "columns": [], "notes": []}
+    assert decisions.snapshot(db, connection.id) == {"joins": [], "columns": [], "descriptions": [], "notes": []}
     decisions.decide_join(db, connection.id, A, B, "rejected", None, NOW)
     decisions.decide_join(db, connection.id, C, B, "added", None, NOW)
     decisions.decide_column(db, connection.id, C, "excluded", None, NOW)
@@ -50,6 +50,11 @@ def test_a_snapshot_holds_every_decision_sorted_and_is_the_same_for_the_same_dec
         db, connection.id, "orders", "", "  One row for each order line.  ", None, "ada@example.com", NOW
     )
     decisions.write_note(db, connection.id, "orders", "status", "Four values.", None, "", NOW)
+    decisions.decide_description(db, connection.id, "regions", "region_cd", "region_name", "rejected", None, NOW)
+    decisions.decide_description(db, connection.id, "regions", "region_cd", "country", "rejected", None, NOW)
+    decisions.decide_description(db, connection.id, "regions", "region_cd", "country", None, None, NOW)
+    with pytest.raises(ValueError):
+        decisions.decide_description(db, connection.id, "regions", "region_cd", "region_name", "confirmed", None, NOW)
     taken = decisions.snapshot(db, connection.id)
     assert taken == {
         "joins": [
@@ -57,6 +62,7 @@ def test_a_snapshot_holds_every_decision_sorted_and_is_the_same_for_the_same_dec
             ["customers", "customer_id", "orders", "status", "added"],
         ],
         "columns": [["orders", "status", "excluded"]],
+        "descriptions": [["regions", "region_cd", "region_name", "rejected"]],
         "notes": [
             ["orders", "", "One row for each order line.", "ada@example.com"],
             ["orders", "status", "Four values.", ""],
@@ -81,7 +87,7 @@ def test_a_join_or_a_column_has_one_decision_and_the_latest_holds(db: Session, c
     decisions.decide_join(db, connection.id, A, B, None, None, NOW)
     decisions.decide_column(db, connection.id, C, None, None, NOW)
     decisions.write_note(db, connection.id, "orders", "", "  ", None, "", NOW)
-    assert decisions.snapshot(db, connection.id) == {"joins": [], "columns": [], "notes": []}
+    assert decisions.snapshot(db, connection.id) == {"joins": [], "columns": [], "descriptions": [], "notes": []}
     for bad in (
         lambda: decisions.decide_join(db, connection.id, A, B, "maybe", None, NOW),
         lambda: decisions.decide_column(db, connection.id, C, "hidden", None, NOW),

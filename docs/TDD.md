@@ -138,7 +138,7 @@ Two ways to reach a model, both behind the one `LLMClient` interface:
 | `invitations` | An owner's invitation of an email address to a workspace: the role, the token's hash, when it ends, and when it was used or withdrawn |
 | `model_offers` | What each provider offers, as the runner last listed it: model names, or why they are not known |
 | `workspace_run_settings` | A workspace's choices about runs: each role's provider and model where it chose one, whether everything must stay on the installation, and what the start form begins with |
-| `join_decisions`, `column_decisions`, `graph_notes` | What people decided about a graph: joins confirmed, rejected and added; columns excluded, included and marked; notes; with who and when. A build keeps the snapshot of them it applied |
+| `join_decisions`, `column_decisions`, `description_decisions`, `graph_notes` | What people decided about a graph: joins confirmed, rejected and added; columns excluded, included and marked; a code column's description rejected; notes; with who and when. A build keeps the snapshot of them it applied |
 | `runs` | Settings, status, stage, proposals, counts, model names and token counts |
 | `tasks`, `task_revisions` | A task and each revision of its package; revisions are never changed |
 | `reviews` | A person's decision on a named revision |

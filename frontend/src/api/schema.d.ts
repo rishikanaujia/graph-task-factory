@@ -503,6 +503,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/connections/{connection_id}/graph/descriptions/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide Description
+         * @description Reject the column the graph links as saying what a code column's codes mean, or withdraw that.
+         */
+        put: operations["decide_description_api_workspaces__workspace_id__connections__connection_id__graph_descriptions_decision_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/connections/{connection_id}/graph/joins": {
         parameters: {
             query?: never;
@@ -2311,6 +2331,8 @@ export interface components {
         DecisionsOut: {
             /** Columns */
             columns: components["schemas"]["ColumnDecisionOut"][];
+            /** Descriptions */
+            descriptions: components["schemas"]["DescriptionDecisionOut"][];
             /** Joins */
             joins: components["schemas"]["JoinDecisionOut"][];
             /** Not Applied */
@@ -2319,6 +2341,34 @@ export interface components {
             notes: components["schemas"]["GraphNoteOut"][];
             /** Waiting */
             waiting: number;
+        };
+        /** DescriptionDecisionOut */
+        DescriptionDecisionOut: {
+            /** Code */
+            code: string;
+            /** Decision */
+            decision: string;
+            /** Description */
+            description: string;
+            /** Table */
+            table: string;
+            /** Waiting */
+            waiting: boolean;
+        };
+        /**
+         * DescriptionDecisionRequest
+         * @description Reject the column the graph links as saying what a code column's codes mean, or withdraw with
+         *     `decision: null`.
+         */
+        DescriptionDecisionRequest: {
+            /** Code */
+            code: string;
+            /** Decision */
+            decision?: string | null;
+            /** Description */
+            description: string;
+            /** Table */
+            table: string;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -2765,6 +2815,30 @@ export interface components {
             waiting: boolean;
         };
         /**
+         * GraphDescribesOut
+         * @description A code column linked to its description, with what a person has decided about the pair since.
+         *
+         *     `status` is the graph's; `decision` is as recorded now. They differ while `waiting`.
+         */
+        GraphDescribesOut: {
+            /** Code */
+            code: string;
+            /** Codes */
+            codes: number;
+            /** Decision */
+            decision: string | null;
+            /** Description */
+            description: string;
+            /** Meanings */
+            meanings: components["schemas"]["MeaningView"][];
+            /** Meanings Hidden */
+            meanings_hidden: boolean;
+            /** Status */
+            status: string;
+            /** Waiting */
+            waiting: boolean;
+        };
+        /**
          * GraphJoinOut
          * @description A join as the graph has it, with what a person has decided about it since.
          *
@@ -2841,6 +2915,8 @@ export interface components {
         GraphTableDetail: {
             /** Columns */
             columns: components["schemas"]["GraphColumnOut"][];
+            /** Describes */
+            describes: components["schemas"]["GraphDescribesOut"][];
             /** Is View */
             is_view: boolean;
             /** Joins */
@@ -3122,6 +3198,13 @@ export interface components {
             user: components["schemas"]["Account"];
             /** Workspaces */
             workspaces: components["schemas"]["WorkspaceSummary"][];
+        };
+        /** MeaningView */
+        MeaningView: {
+            /** Code */
+            code: string;
+            /** Meaning */
+            meaning: string;
         };
         /** MemberList */
         MemberList: {
@@ -6524,6 +6607,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_description_api_workspaces__workspace_id__connections__connection_id__graph_descriptions_decision_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */

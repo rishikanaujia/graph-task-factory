@@ -26,6 +26,7 @@ export type GraphValues = components["schemas"]["GraphValuesOut"];
 export type GraphJoins = components["schemas"]["GraphJoinsOut"];
 export type GraphSearch = components["schemas"]["GraphSearchOut"];
 export type GraphColumn = components["schemas"]["GraphColumnOut"];
+export type GraphDescribes = components["schemas"]["GraphDescribesOut"];
 export type GraphJoin = components["schemas"]["GraphJoinOut"];
 export type GraphNote = components["schemas"]["GraphNoteOut"];
 export type Decisions = components["schemas"]["DecisionsOut"];
@@ -197,6 +198,13 @@ export const api = {
     column: string,
     decision: "excluded" | "included" | "marked" | null,
   ) => request<Decisions>("PUT", graph(workspace, id, "columns/decision"), { table, column, decision }),
+  /** Reject the column the graph links as saying what a code column's codes mean; `null` withdraws that. */
+  decideDescription: (
+    workspace: string,
+    id: string,
+    pair: { table: string; code: string; description: string },
+    decision: "rejected" | null,
+  ) => request<Decisions>("PUT", graph(workspace, id, "descriptions/decision"), { ...pair, decision }),
   /** Set the note on a table (`column` empty) or on a column; an empty text removes it. */
   writeNote: (workspace: string, id: string, table: string, column: string, text: string) =>
     request<Decisions>("PUT", graph(workspace, id, "notes"), { table, column, text }),

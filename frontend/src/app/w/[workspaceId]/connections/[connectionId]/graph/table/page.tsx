@@ -1,13 +1,14 @@
 "use client";
 
 // One table of the graph: each column as the build found it, the joins that
-// touch the table, and what people noted about it. An editor decides about a
-// column and a join here, and writes the notes.
+// touch the table, the codes it says the meaning of, and what people noted
+// about it. An editor decides about a column, a join and a code's description
+// here, and writes the notes.
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { api, type GraphColumn, type GraphTable } from "@/api/client";
+import { api, type GraphColumn, type GraphDescribes, type GraphTable } from "@/api/client";
 import { BuildNote, GraphPage, GraphTabs, Trail, useDeciding, useGraphBase } from "@/components/graph/GraphPage";
 import { JoinsTable } from "@/components/graph/JoinsTable";
 import { count } from "@/lib/connections";
@@ -72,6 +73,98 @@ function ColumnDeciding({
         </button>
       )}
     </span>
+  );
+}
+
+/** What the build found a code column's codes to mean, and whether a person rejected that (docs/product/R17.md). */
+function describedState(pair: GraphDescribes): string {
+  if (pair.decision === "rejected") {
+    return pair.waiting ? "Rejected by a person; no longer used from the next build" : "Rejected by a person; not used";
+  }
+  if (pair.waiting) return "Rejection withdrawn; used again from the next build";
+  return pair.status === "rejected" ? "Rejected by a person; not used" : "Used to say what a code means";
+}
+
+function CodesAndMeanings({
+  pairs,
+  canChange,
+  busy,
+  onDecide,
+}: {
+  pairs: GraphDescribes[];
+  canChange: boolean;
+  busy: boolean;
+  onDecide: (pair: GraphDescribes, decision: "rejected" | null) => void;
+}) {
+  if (pairs.length === 0) return null;
+  return (
+    <>
+      <h2>Codes and what they mean</h2>
+      <p>
+        The build found that a column of this table says what another&apos;s codes mean. A task may filter on a code
+        and ask about its meaning. Reject a pair whose description does not say what the codes mean.
+      </p>
+      {pairs.map((pair) => (
+        <section key={`${pair.code} ${pair.description}`} className="block" aria-label={`${pair.code} described by ${pair.description}`}>
+          <h3>
+            {pair.code} → {pair.description}
+          </h3>
+          <p className="muted small">
+            {count(pair.codes)} {pair.codes === 1 ? "code" : "codes"}. {describedState(pair)}.
+          </p>
+          {pair.meanings_hidden ? (
+            <p className="muted small">
+              A column of this pair has been excluded or marked as personal data, so its meanings are not shown.
+            </p>
+          ) : (
+            <table className="table">
+              <caption>
+                {pair.meanings.length < pair.codes ? `The first ${count(pair.meanings.length)} codes` : "Every code"}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{pair.code}</th>
+                  <th scope="col">{pair.description}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pair.meanings.map((m) => (
+                  <tr key={m.code}>
+                    <td>{m.code}</td>
+                    <td>{m.meaning}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {canChange ? (
+            <div className="actions">
+              {pair.decision ? (
+                <button
+                  type="button"
+                  className="secondary small"
+                  disabled={busy}
+                  aria-label={`Withdraw the rejection of ${pair.description} for ${pair.code}`}
+                  onClick={() => onDecide(pair, null)}
+                >
+                  Withdraw
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="secondary small destructive"
+                  disabled={busy}
+                  aria-label={`Reject ${pair.description} as what ${pair.code} means`}
+                  onClick={() => onDecide(pair, "rejected")}
+                >
+                  Reject
+                </button>
+              )}
+            </div>
+          ) : null}
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -196,6 +289,22 @@ function Table({ loaded, reload }: { loaded: GraphTable; reload: () => void }) {
         busy={busy}
         onDecide={
           canChange ? (join, decision) => decide(() => api.decideJoin(workspaceId, connectionId, join, decision)) : undefined
+        }
+      />
+
+      <CodesAndMeanings
+        pairs={table.describes}
+        canChange={canChange}
+        busy={busy}
+        onDecide={(pair, decision) =>
+          decide(() =>
+            api.decideDescription(
+              workspaceId,
+              connectionId,
+              { table: table.name, code: pair.code, description: pair.description },
+              decision,
+            ),
+          )
         }
       />
 

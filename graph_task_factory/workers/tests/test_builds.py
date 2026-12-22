@@ -216,7 +216,7 @@ def test_a_build_with_nothing_decided_hands_the_engine_no_decisions_and_keeps_an
     handed = engine.calls[0]["options"].decisions
     assert (handed.rejected_joins, handed.excluded_columns, handed.notes) == (frozenset(), frozenset(), ())
     db.refresh(build)
-    assert build.decisions == {"joins": [], "columns": [], "notes": []}
+    assert build.decisions == {"joins": [], "columns": [], "descriptions": [], "notes": []}
 
 
 def test_a_build_uses_the_workspaces_personal_data_settings_and_records_which(

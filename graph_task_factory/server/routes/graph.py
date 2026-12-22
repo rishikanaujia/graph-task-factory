@@ -1,5 +1,5 @@
 """A connection's graph: reading its tables, a table, a column's values, its joins and where a value is stored;
-and deciding about its joins and columns, and writing notes.
+and deciding about its joins, its columns and the descriptions of its codes, and writing notes.
 
 Every route goes through `access.membership`, as a connection's own routes do.
 Every member may read; editors and owners decide. The graph that is read is the connection's latest
@@ -31,6 +31,7 @@ from graph_task_factory.server.identity import now
 from graph_task_factory.server.routes.schemas import (
     ColumnDecisionRequest,
     DecisionsOut,
+    DescriptionDecisionRequest,
     GraphBuild,
     GraphJoinsOut,
     GraphSearchOut,
@@ -244,6 +245,32 @@ def decide_column(
     graph = _graph(db, user, workspace_id, connection_id, Role.EDITOR)
     graph_decisions.decide_column(
         db, reader, graph.connection, graph.build_id, (body.table, body.column), body.decision, actor=user, at=now()
+    )
+    return _decided(db, graph)
+
+
+@router.put("/descriptions/decision", response_model=DecisionsOut, responses=_CHANGE)
+def decide_description(
+    workspace_id: str,
+    connection_id: str,
+    body: DescriptionDecisionRequest,
+    db: DbDep,
+    user: UserDep,
+    reader: ReaderDep,
+) -> DecisionsOut:
+    """Reject the column the graph links as saying what a code column's codes mean, or withdraw that."""
+    graph = _graph(db, user, workspace_id, connection_id, Role.EDITOR)
+    graph_decisions.decide_description(
+        db,
+        reader,
+        graph.connection,
+        graph.build_id,
+        body.table,
+        body.code,
+        body.description,
+        body.decision,
+        actor=user,
+        at=now(),
     )
     return _decided(db, graph)
 

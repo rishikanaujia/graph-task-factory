@@ -14,7 +14,7 @@ from graph_task_factory.dal.testing import database, db, session_factory  # noqa
 
 # A small database with each kind of join evidence, for tests that need a real graph.
 from graph_task_factory.engine.llm.base import Usage
-from graph_task_factory.engine.tests.conftest import school_path, school_settings  # noqa: F401
+from graph_task_factory.engine.tests.conftest import sales_paths, school_path, school_settings  # noqa: F401
 from graph_task_factory.utils import sealing
 from graph_task_factory.workers.settings import WorkerSettings
 

@@ -105,6 +105,27 @@ class ColumnView(_View):
     included: str
 
 
+class MeaningView(_View):
+    code: str
+    meaning: str
+
+
+class DescribesView(_View):
+    """A code column of a table linked to the column that says what its codes mean (GRF-9)."""
+
+    code: str
+    description: str
+    # linked, or rejected by a person when the graph was built.
+    status: str
+    # How many codes the graph holds a meaning for, and the first of them (`MEANINGS_SHOWN`).
+    codes: int
+    meanings: list[MeaningView]
+
+
+# Codes shown with their meanings, enough to see whether the description says what they mean. A guess.
+MEANINGS_SHOWN = 20
+
+
 class TableView(_View):
     name: str
     is_view: bool
@@ -112,6 +133,8 @@ class TableView(_View):
     columns: list[ColumnView]
     joins: list[JoinView]
     notes: list[NoteView]
+    # Empty for a graph built before codes were linked.
+    describes: list[DescribesView] = []
 
 
 class ValueRow(_View):

@@ -166,7 +166,7 @@ def test_a_member_reads_the_graph_of_the_latest_build_that_succeeded(
     kept = {k: v for k, v in body.items() if k != "build"}
     # With no decision made, a join and a column are as the graph has them, and nothing is waiting.
     undecided = {"decision": None, "waiting": False}
-    table = ANSWERS["table"] | {"columns": [COLUMN | undecided], "joins": [JOIN | undecided]}
+    table = ANSWERS["table"] | {"columns": [COLUMN | undecided], "joins": [JOIN | undecided], "describes": []}
     expected = {
         "tables": {"tables": [TABLE]},
         "table": {"table": table},

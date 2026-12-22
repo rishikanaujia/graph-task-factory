@@ -93,6 +93,11 @@ def as_decisions(taken: dict[str, Any]) -> Decisions:
         included_columns=frozenset(columns["included"]),
         marked_columns=frozenset(columns["marked"]),
         notes=tuple(Note(table=t, column=c, text=text, author=author) for t, c, text, author in taken.get("notes", [])),
+        rejected_descriptions=frozenset(
+            ((table, code), (table, description))
+            for table, code, description, decision in taken.get("descriptions", [])
+            if decision == "rejected"
+        ),
     )
 
 

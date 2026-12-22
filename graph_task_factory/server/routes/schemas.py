@@ -16,7 +16,14 @@ from graph_task_factory.dal.models import GraphBuild as BuildRecord
 from graph_task_factory.dal.models import Run as RunRecord
 from graph_task_factory.dal.models import RunTask as RunTaskRecord
 from graph_task_factory.dal.runs import RunPatience
-from graph_task_factory.utils.graph_view import ColumnView, JoinView, SearchResult, TableSummary, ValuePage
+from graph_task_factory.utils.graph_view import (
+    ColumnView,
+    DescribesView,
+    JoinView,
+    SearchResult,
+    TableSummary,
+    ValuePage,
+)
 from graph_task_factory.utils.package_view import PackageView
 
 # The longest text any request field may hold. A bound, not a rule: each field is checked where it is used.
@@ -440,6 +447,19 @@ class GraphColumnOut(ColumnView):
     waiting: bool
 
 
+class GraphDescribesOut(DescribesView):
+    """A code column linked to its description, with what a person has decided about the pair since.
+
+    `status` is the graph's; `decision` is as recorded now. They differ while `waiting`.
+    """
+
+    # rejected, as recorded now; None when nobody has decided.
+    decision: str | None
+    waiting: bool
+    # True when a person has made either column off limits since: its meanings are then not shown.
+    meanings_hidden: bool
+
+
 class GraphNoteOut(_Out):
     table: str
     # Empty for a note on the table itself.
@@ -456,6 +476,7 @@ class GraphTableDetail(_Out):
     columns: list[GraphColumnOut]
     joins: list[GraphJoinOut]
     notes: list[GraphNoteOut]
+    describes: list[GraphDescribesOut]
 
 
 class GraphTablesOut(_Out):
@@ -499,11 +520,20 @@ class ColumnDecisionOut(_Out):
     waiting: bool
 
 
+class DescriptionDecisionOut(_Out):
+    table: str
+    code: str
+    description: str
+    decision: str
+    waiting: bool
+
+
 class DecisionsOut(_Out):
     """Everything people have decided about a connection's graph, as it stands now."""
 
     joins: list[JoinDecisionOut]
     columns: list[ColumnDecisionOut]
+    descriptions: list[DescriptionDecisionOut]
     notes: list[GraphNoteOut]
     # How many decisions and notes differ from what the graph was built with.
     waiting: int
@@ -541,6 +571,17 @@ class ColumnDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     table: Annotated[str, _NAME]
     column: Annotated[str, _NAME]
+    decision: str | None = Field(default=None, max_length=20)
+
+
+class DescriptionDecisionRequest(BaseModel):
+    """Reject the column the graph links as saying what a code column's codes mean, or withdraw with
+    `decision: null`."""
+
+    model_config = ConfigDict(extra="forbid")
+    table: Annotated[str, _NAME]
+    code: Annotated[str, _NAME]
+    description: Annotated[str, _NAME]
     decision: str | None = Field(default=None, max_length=20)
 
 

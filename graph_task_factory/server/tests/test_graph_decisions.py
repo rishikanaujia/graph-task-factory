@@ -12,10 +12,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as Db
 
 from graph_task_factory.dal import builds, decisions, scopes
-from graph_task_factory.dal.models import AuditEntry, ColumnDecision, Connection, GraphNote, JoinDecision
+from graph_task_factory.dal.models import (
+    AuditEntry,
+    ColumnDecision,
+    Connection,
+    DescriptionDecision,
+    GraphNote,
+    JoinDecision,
+)
+from graph_task_factory.dal.models import GraphBuild as GraphBuildRecord
 from graph_task_factory.server.errors import ApiError
 from graph_task_factory.server.tests.conftest import StandInReader
 from graph_task_factory.server.tests.test_graph import ANSWERS, COLUMN, JOIN
+from graph_task_factory.utils.graph_view import DescribesView
 
 NOT_FOUND = {"error": {"code": "not_found", "message": "Not found."}}
 CUSTOMER = {"from_table": "orders", "from_column": "customer_id", "to_table": "customers", "to_column": "customer_id"}
@@ -306,6 +315,7 @@ def test_a_decision_about_something_that_is_not_in_the_graph_is_refused_and_noth
     assert client.get(f"{base}/decisions").json() == {
         "joins": [],
         "columns": [],
+        "descriptions": [],
         "notes": [],
         "waiting": 0,
         "not_applied": [],
@@ -392,3 +402,101 @@ def test_deleting_a_connection_removes_what_was_decided_about_its_graph(
     assert client.delete(base.rsplit("/", 1)[0]).status_code == 204
     for model in (JoinDecision, ColumnDecision, GraphNote):
         assert db.scalars(select(model)).all() == []
+
+
+MEANINGS = [{"code": "D", "meaning": "Delivered"}, {"code": "O", "meaning": "Open"}]
+STATUS_NAME = {"code": "status", "description": "status_name", "status": "linked", "codes": 2, "meanings": MEANINGS}
+REJECT_STATUS = {"table": "orders", "code": "status", "description": "status_name"}
+
+
+@pytest.fixture
+def described(graph: uuid.UUID, reader: StandInReader) -> uuid.UUID:
+    """The orders table links its status codes to their names."""
+    asked = reader.ask
+
+    def ask(connection_id, build_id, question, shape, **params):  # noqa: ANN001, ANN202, ANN003
+        found = asked(connection_id, build_id, question, shape, **params)
+        if question == "table" and params.get("name") == "orders":
+            return found.model_copy(update={"describes": [DescribesView.model_validate(STATUS_NAME)]})
+        return found
+
+    reader.ask = ask  # type: ignore[method-assign]
+    return graph
+
+
+def test_a_code_s_description_is_rejected_at_once_waits_for_a_build_and_can_be_withdrawn(
+    client: TestClient, db: Db, base: str, connection: Connection, described: uuid.UUID
+) -> None:
+    """Shown on the table with its meanings, rejected with who and when and an audit entry naming the two columns,
+    counted as waiting until the next build hands it over, and withdrawn the same way (docs/product/R17.md)."""
+    shown = client.get(f"{base}/table", params={"name": "orders"}).json()["table"]["describes"]
+    assert shown == [STATUS_NAME | {"decision": None, "waiting": False, "meanings_hidden": False}]
+
+    answer = client.put(f"{base}/descriptions/decision", json=REJECT_STATUS | {"decision": "rejected"})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["descriptions"] == [REJECT_STATUS | {"decision": "rejected", "waiting": True}]
+    assert answer.json()["waiting"] == 1
+    stored = db.scalars(select(DescriptionDecision)).one()
+    assert (stored.table_name, stored.code_column, stored.description_column, stored.decision) == (
+        "orders",
+        "status",
+        "status_name",
+        "rejected",
+    )
+    (pair,) = client.get(f"{base}/table", params={"name": "orders"}).json()["table"]["describes"]
+    assert (pair["status"], pair["decision"], pair["waiting"]) == ("linked", "rejected", True)
+    entry = db.scalars(select(AuditEntry).where(AuditEntry.action == "graph.description_decided")).one()
+    assert entry.details == {
+        "id": str(connection.id),
+        "code": "orders.status",
+        "description": "orders.status_name",
+        "decision": "rejected",
+    }
+
+    # The next build is handed it, and nothing waits.
+    build_graph(db, connection)
+    assert db.scalars(select(GraphBuildRecord)).all()[-1].decisions["descriptions"] == [
+        ["orders", "status", "status_name", "rejected"]
+    ]
+    assert client.get(f"{base}/decisions").json()["waiting"] == 0
+
+    withdrawn = client.put(f"{base}/descriptions/decision", json=REJECT_STATUS | {"decision": None})
+    assert withdrawn.json()["descriptions"] == [] and withdrawn.json()["waiting"] == 1
+    assert db.scalars(select(DescriptionDecision)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (REJECT_STATUS | {"description": "status", "decision": "rejected"}, (404, "not_in_graph")),
+        (REJECT_STATUS | {"table": "customers", "decision": "rejected"}, (404, "not_in_graph")),
+        (REJECT_STATUS | {"table": "nowhere", "decision": "rejected"}, (404, "not_in_graph")),
+        (REJECT_STATUS | {"decision": "confirmed"}, (422, "invalid_decision")),
+    ],
+)
+def test_only_a_pair_the_graph_links_can_be_rejected_and_nothing_is_recorded_otherwise(
+    client: TestClient, db: Db, base: str, described: uuid.UUID, body: dict, expected: tuple
+) -> None:
+    """Two columns the graph does not link, a table without that pair or not in the graph, or a decision that is
+    not one. A linked pair is already used, so there is nothing to confirm."""
+    assert code(client.put(f"{base}/descriptions/decision", json=body)) == expected
+    assert db.scalars(select(DescriptionDecision)).all() == []
+    assert db.scalars(select(AuditEntry).where(AuditEntry.action.like("graph.%"))).all() == []
+
+
+def test_a_pair_s_meanings_are_not_shown_once_either_column_is_off_limits(
+    client: TestClient, base: str, described: uuid.UUID
+) -> None:
+    """As a column's values are not: from when the decision is made, not from the next build."""
+    assert client.put(f"{base}/columns/decision", json=STATUS | {"decision": "marked"}).status_code == 200
+    (pair,) = client.get(f"{base}/table", params={"name": "orders"}).json()["table"]["describes"]
+    assert (pair["meanings"], pair["meanings_hidden"], pair["codes"]) == ([], True, 2)
+
+
+def test_viewers_cannot_reject_a_description(
+    client: TestClient, db: Db, base: str, described: uuid.UUID, sign_in: Callable[[str], None]
+) -> None:
+    """Deciding is for editors and owners; a viewer is refused and nothing is recorded."""
+    sign_in("viewer@example.com")
+    assert code(client.put(f"{base}/descriptions/decision", json=REJECT_STATUS | {"decision": "rejected"}))[0] == 403
+    assert db.scalars(select(DescriptionDecision)).all() == []

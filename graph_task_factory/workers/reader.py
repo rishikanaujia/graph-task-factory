@@ -52,9 +52,12 @@ from graph_task_factory.engine.graph import BuildOptions, GraphStore
 from graph_task_factory.engine.graph.store import usable_join
 from graph_task_factory.utils import export_records, package_view, task_package
 from graph_task_factory.utils.graph_view import (
+    MEANINGS_SHOWN,
     ColumnView,
+    DescribesView,
     JoinList,
     JoinView,
+    MeaningView,
     NoteView,
     SearchHit,
     SearchResult,
@@ -294,6 +297,16 @@ def _table(store: GraphStore, name: str) -> TableView:
         columns=columns,
         joins=[_join(j) for j in store.joins(name)],
         notes=[NoteView(**n) for n in store.notes([name])],
+        describes=[
+            DescribesView(
+                code=d["code"],
+                description=d["description"],
+                status=d["status"],
+                codes=len(d["meanings"]),
+                meanings=[MeaningView(code=c, meaning=m) for c, m in list(d["meanings"].items())[:MEANINGS_SHOWN]],
+            )
+            for d in store.describes(name)
+        ],
     )
 
 
