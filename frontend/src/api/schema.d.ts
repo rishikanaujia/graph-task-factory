@@ -3246,6 +3246,16 @@ export interface components {
              */
             kind: string;
             /**
+             * Lookup
+             * @default
+             */
+            lookup: string;
+            /**
+             * Means
+             * @default
+             */
+            means: string;
+            /**
              * Others
              * @default []
              */

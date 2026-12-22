@@ -4013,6 +4013,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "lookup": {
+            "default": "",
+            "title": "Lookup",
+            "type": "string"
+          },
+          "means": {
+            "default": "",
+            "title": "Means",
+            "type": "string"
+          },
           "others": {
             "default": [],
             "items": {

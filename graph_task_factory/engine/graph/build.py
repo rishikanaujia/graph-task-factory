@@ -31,6 +31,7 @@ from pathlib import Path
 
 from graph_task_factory.engine.connectors.base import Connector
 from graph_task_factory.engine.errors import ConnectorError, GraphError
+from graph_task_factory.engine.graph import describes as describes_module
 from graph_task_factory.engine.graph import joins as joins_module
 from graph_task_factory.engine.graph import pii
 from graph_task_factory.engine.graph.decisions import Decisions, Pair, Ref
@@ -165,6 +166,11 @@ class BuildReport:
     # Joins left out because a column is personal data and the setting forbids such join keys.
     joins_blocked: int = 0
     notes_written: int = 0
+    # Code columns linked to the column that says what their codes mean, those a person rejected, and those whose
+    # meanings could not be read, in words (GRF-9).
+    codes_described: int = 0
+    descriptions_rejected: int = 0
+    descriptions_not_read: tuple[str, ...] = ()
     # Decisions with nothing to apply to, in words: a column or a table that is not in the graph.
     decisions_not_applied: tuple[str, ...] = ()
 
@@ -541,6 +547,32 @@ def _infer_joins(
     return out
 
 
+def _describe(
+    store: GraphStore,
+    connector: Connector,
+    schema: SchemaInfo,
+    gathered: _Gathered,
+    options: BuildOptions,
+    budget: _Budget,
+) -> describes_module.DescribedFound:
+    """Code columns and the columns that say what their codes mean, by the rules of `describes.py`."""
+    types = {(t.name, c.name): c.data_type for t in schema.tables for c in t.columns}
+    rows = {t["name"]: t.get("rows") for t in gathered.snapshot}
+    pairs = describes_module.candidates(gathered.facts, store.joins(), types, rows, options.trust_joins_from)
+    return describes_module.link(
+        connector, schema, pairs, options.decisions.rejected_descriptions, budget.allows, options.max_value_length
+    )
+
+
+def _rejections_not_found(decisions: Decisions, described: describes_module.DescribedFound) -> list[str]:
+    """A rejected pair the rules no longer find has nothing to apply to; it is still kept as decided."""
+    found = {((d.table, d.code), (d.table, d.description)) for d in described.pairs if d.rejected}
+    return [
+        f"the description {b[0]}.{b[1]} of {a[0]}.{a[1]}: no longer found"
+        for a, b in sorted(decisions.rejected_descriptions - found)
+    ]
+
+
 def _notes(schema: SchemaInfo, decisions: Decisions) -> tuple[list[dict[str, str]], list[str]]:
     """The notes that have something in the graph to be about, as rows to write; and the rest, in words."""
     columns = {(t.name, c.name) for t in schema.tables for c in t.columns}
@@ -614,6 +646,7 @@ def build_graph(
             store.write_column_facts(gathered.facts)
             store.write_values(gathered.values)
             inferred = _JoinsFound()
+            described = describes_module.DescribedFound()
             join_seconds = 0.0
             if options.infer_joins:
                 # Done here because the overlaps of indexed columns are read
@@ -622,6 +655,18 @@ def build_graph(
                 inferred = _infer_joins(store, connector, schema, gathered.facts, options, budget, progress)
                 store.write_joins(asdict(j) for j in inferred.joins)
                 store.mark_declared_joins(inferred.declared_marks)
+                # After the joins, since a lookup is a table some other one joins to.
+                described = _describe(store, connector, schema, gathered, options, budget)
+                store.write_describes(
+                    {
+                        "table": d.table,
+                        "code": d.code,
+                        "description": d.description,
+                        "status": "rejected" if d.rejected else "linked",
+                        "meanings": d.meanings,
+                    }
+                    for d in described.pairs
+                )
                 join_seconds = time.monotonic() - started_joins
             notes, no_home = _notes(schema, options.decisions)
             store.write_notes(notes)
@@ -683,5 +728,13 @@ def build_graph(
         joins_recorded=sum(1 for j in inferred.joins if j.origin == "recorded"),
         joins_blocked=inferred.blocked,
         notes_written=len(notes),
-        decisions_not_applied=tuple(_columns_not_found(schema, options.decisions) + no_home + inferred.not_applied),
+        codes_described=sum(1 for d in described.pairs if not d.rejected),
+        descriptions_rejected=sum(1 for d in described.pairs if d.rejected),
+        descriptions_not_read=tuple(described.not_read),
+        decisions_not_applied=tuple(
+            _columns_not_found(schema, options.decisions)
+            + no_home
+            + inferred.not_applied
+            + _rejections_not_found(options.decisions, described)
+        ),
     )

@@ -64,7 +64,7 @@ Decided by rules from the profile, never by a model:
 |---|---|---|
 | `category` | text, at most 50 distinct values | all |
 | `name` | text, more distinct values, average length at most 120 characters. A nearly unique column of words, such as people's names, is a name and not an identifier | the most frequent, up to a cap per column |
-| `identifier` | named like a key (ends in id, key, uuid or guid); or a whole number that is nearly unique; or text that is nearly unique and written as codes (one unbroken token with a digit in it) | no, unless it is the code side of a `DESCRIBES` pair |
+| `identifier` | named like a key (ends in id, key, uuid or guid); or a whole number that is nearly unique; or text that is nearly unique and written as codes (one unbroken token with a digit in it) | no; a `DESCRIBES` pair keeps its codes and their meanings itself |
 | `free_text` | average length above 120 characters | no |
 | `measure` | numeric, not a key, and more than two distinct values. A number with at most two (0 and 1 where the database has no true-or-false type) is a `category`: a flag or a code, never totalled | no |
 | `date` | a date type, or text most of whose values read as dates | no |
@@ -112,7 +112,7 @@ Each inferred join records its evidence, where it was measured, the two overlaps
 
 **What a person decides** is handed to each build and applied by it (slice P4): a rejected join is kept as rejected; a confirmed one is kept however weak; one a person added is measured and recorded as theirs, and kept without figures when it cannot be measured; an excluded column is not read and is used by no task; a column a person marked is personal data, and one they included is not. Where two decisions disagree the cautious one holds.
 
-Linking a code column to the column that describes its codes (`DESCRIBES`) is not built yet.
+**Codes and what they mean** (`DESCRIBES`, `graph/describes.py`, docs/product/R17.md): after the joins, the build links a code column to the column of its table that says what each code means, by fixed rules on the profile and never a model. The table is a lookup: at most 1,000 rows (a guess), read whole, the code column unique in it and joined to by a usable join from another table. The description is a text column of role name or category, not off limits, no shorter on average than the codes and with at least nine tenths as many distinct values (a guess; without it a table of returns had its order numbers "described" by the five reasons for a return). Of several, the most varied is taken; of two columns found to describe each other, one pair. The codes and their meanings are read in one statement per pair, counted against the build's cap, and kept on the relationship; a pair whose meanings could not be read whole is not linked, and the build report names it. A pair a person rejected is handed to the build, written as rejected, read from nothing and used by nothing; showing pairs and rejecting one in the application is slice R17's pull request 5.
 
 ## 4. Proposing tasks
 
@@ -134,7 +134,7 @@ Outlines are drawn to spread over the schema and over the **facets** that make a
 | Joins | The number of `JOINS` edges in the outline |
 | Value ambiguity | How many columns hold the filtered value |
 | Spelling | Whether the stored value is abbreviated, truncated or a code |
-| Lookup | Whether the filter needs a `DESCRIBES` pair or a lookup table |
+| Lookup | Whether a filter's code is read through its `DESCRIBES` pair: on the code, with the question saying its meaning, or on the meaning, through the lookup table and its join (docs/product/R17.md). A filter outline reads it only on the code |
 | Filters | How many filters, and how many of them are a list of values or a value left out (docs/product/R17.md) |
 | Figures | Whether each group has a second figure, and whether groups are kept by their count (docs/product/R17.md) |
 | Shape | Aggregation, ranking, nesting |
