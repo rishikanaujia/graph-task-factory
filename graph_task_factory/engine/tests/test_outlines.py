@@ -343,10 +343,10 @@ def test_groups_are_kept_by_the_median_count_only_with_no_filter_and_grouped_on_
 def test_a_floor_is_the_median_and_none_where_it_would_keep_every_group() -> None:
     """The lower median, so the floor is a count a value has; none for one value, a floor of one row, or a floor
     every group reaches."""
-    assert O._count_floor([("a", 9), ("b", 4), ("c", 2), ("d", 1)]) == 2
-    assert O._count_floor([("a", 9), ("b", 4), ("c", 2)]) == 4
-    assert O._count_floor([("a", 9)]) is None and O._count_floor([("a", 1), ("b", 1), ("c", 5)]) is None
-    assert O._count_floor([("a", 200), ("b", 200), ("c", 200)]) is None
+    assert O.count_floor([("a", 9), ("b", 4), ("c", 2), ("d", 1)]) == 2
+    assert O.count_floor([("a", 9), ("b", 4), ("c", 2)]) == 4
+    assert O.count_floor([("a", 9)]) is None and O.count_floor([("a", 1), ("b", 1), ("c", 5)]) is None
+    assert O.count_floor([("a", 200), ("b", 200), ("c", 200)]) is None
 
 
 def test_keeping_groups_by_count_is_in_the_signature_and_an_outline_without_keeps_its_own() -> None:
@@ -447,6 +447,23 @@ def test_propose_without_the_designer_prints_outlines_and_needs_no_model(
     out = capsys.readouterr().out
     assert "  1. [" in out and "  4. [" in out and "Shape: " in out
     assert "4 of 4 wanted." in out and "Tables used: " in out
+
+
+def test_propose_given_a_connection_tries_each_outline_and_says_which_it_dropped(
+    sales_paths: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With a connection, each outline is tried against the database and those dropped are listed with why;
+    without one, the output says the outlines were not tried; half a connection is refused (docs/product/R17.md)."""
+    db, store = sales_paths
+    given = ["propose", "--store", str(store), "--count", "6", "--no-designer", "--type", "sqlite"]
+    assert cli.main([*given, "--database", str(db)]) == cli.EXIT_OK
+    out = capsys.readouterr().out
+    assert "6 of 6 wanted." in out and "Each outline was tried against the database first;" in out
+    assert "  Tried against the database: " in out
+    assert cli.main(["propose", "--store", str(store), "--count", "2", "--no-designer"]) == cli.EXIT_OK
+    assert "The outlines were not tried against the database." in capsys.readouterr().out
+    assert cli.main(given) == cli.EXIT_USAGE
+    assert "give both --type and --database" in capsys.readouterr().err
 
 
 def test_propose_with_the_designer_prints_each_intent_and_names_the_model(

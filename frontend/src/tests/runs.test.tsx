@@ -48,7 +48,15 @@ const RUN = {
   asked: { count: 3, shapes: ["filter", "join"], max_joins: 2, repairs: 2, names_kept: false },
   seed: 11,
   models: [{ role: "author", provider: "ollama", model: "qwen3:8b", local: null }],
-  found: { outlines_drawn: 6, duplicates: 1, proposed: 3, refused: [{ outline: "Rows of orders by channel", reason: "Nobody counts these." }], not_answered: [] },
+  found: {
+    outlines_drawn: 6,
+    duplicates: 1,
+    proposed: 3,
+    refused: [{ outline: "Rows of orders by channel", reason: "Nobody counts these." }],
+    not_answered: [],
+    tried: true,
+    dropped_when_tried: [{ outline: "Rows of orders in Mars", reason: "Tried against the database: The query returns no rows." }],
+  },
   counts: { ...NONE, pending: 1, accepted: 1, rejected_by_the_checks: 1 },
   requested_at: "2026-12-08T10:00:00Z",
   started_at: "2026-12-08T10:00:01Z",
@@ -389,6 +397,10 @@ describe("a run", () => {
     expect(screen.getByText("No model has been asked for this run yet, so nothing is counted.")).toBeInTheDocument();
     expect(screen.getByText(/6 outlines drawn from the graph, 1 more dropped as repeats; 3 proposed as tasks/)).toBeInTheDocument();
     expect(screen.getByText("Nobody counts these.")).toBeInTheDocument();
+    // Outlines tried against the database and dropped before any model was asked (docs/product/R17.md).
+    expect(screen.getByText(/tried against the database before a model was asked about it; 1 dropped/)).toBeInTheDocument();
+    expect(screen.getByText("1 dropped when their own query was tried against the database")).toBeInTheDocument();
+    expect(screen.getByText("Tried against the database: The query returns no rows.")).toBeInTheDocument();
     expect(screen.getByText("1 accepted, 1 rejected by the checks, 1 not decided yet.")).toBeInTheDocument();
     expect(screen.getByText(/evidence that the question can be answered and read one way, not proof/)).toBeInTheDocument();
 

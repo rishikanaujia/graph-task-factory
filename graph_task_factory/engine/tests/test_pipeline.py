@@ -26,7 +26,9 @@ from graph_task_factory.engine.stages.outline import (
     Shape,
     draw_outlines,
 )
-from graph_task_factory.engine.stages.propose import Intent, Proposal, propose
+from graph_task_factory.engine.stages.propose import TRIED_OVERDRAW, Intent, Proposal, propose
+from graph_task_factory.engine.stages.trial import Trying, try_outline
+from graph_task_factory.engine.stages.validate import scope_from_store
 from graph_task_factory.utils import task_package
 
 
@@ -82,11 +84,25 @@ def solver_for(outlines: list[Outline]) -> KeyedLLM:
 # These tests are about the steps of a run, not about drawing: one filter per outline, so that a draft written to
 # its outline passes. With more, two filters can keep the same rows and check 6 rightly refuses the task
 # (docs/product/R17.md); that is tested in test_checks.py.
+def tried_outlines(sales_paths: tuple[Path, Path], count: int, **options: object) -> list[Outline]:
+    """The outlines a run of `count` with the default seed proposes, in order, before the designer: drawn as
+    proposing draws them, and kept, with their floors set, by the trial against the database. A run of fewer
+    draws the start of the same outlines."""
+    db, store_path = sales_paths
+    with (
+        GraphStore.open(store_path) as store,
+        connect(ConnectionSettings(type=DatabaseType.SQLITE, database=str(db))) as connector,
+    ):
+        drawing = OutlineOptions(max_filters=1, count=count * TRIED_OVERDRAW, floors_beside_filters=True, **options)  # type: ignore[arg-type]
+        trying = Trying(connector, scope_from_store(store))
+        tried = [try_outline(o, trying).outline for o in draw_outlines(store, drawing).outlines]
+    return [o for o in tried if o is not None]
+
+
 @pytest.fixture
 def outlines(sales_paths: tuple[Path, Path]) -> list[Outline]:
-    """The outlines a run with the default seed will propose, in order (twice as many are drawn as wanted)."""
-    with GraphStore.open(sales_paths[1]) as store:
-        return draw_outlines(store, OutlineOptions(max_filters=1, count=8)).outlines
+    """The outlines a run with the default seed will propose, in order."""
+    return tried_outlines(sales_paths, 8)
 
 
 def run(  # noqa: ANN201
@@ -103,7 +119,7 @@ def run(  # noqa: ANN201
         GraphStore.open(store_path) as store,
         connect(ConnectionSettings(type=DatabaseType.SQLITE, database=str(db))) as connector,
     ):
-        solver = solver or solver_for(draw_outlines(store, OutlineOptions(max_filters=1, count=16)).outlines)
+        solver = solver or solver_for(tried_outlines(sales_paths, 16))
         return pipeline.run(
             store,
             connector,
@@ -386,8 +402,9 @@ def test_a_run_taken_in_two_steps_decides_what_the_one_call_decides(
     designer, author = answers()
     store, connector = opened(sales_paths)
     with store, connector:
-        proposed = propose(store, designer, OutlineOptions(max_filters=1, count=3))
-        solver = solver_for(draw_outlines(store, OutlineOptions(max_filters=1, count=16)).outlines)
+        trying = Trying(connector, scope_from_store(store))
+        proposed = propose(store, designer, OutlineOptions(max_filters=1, count=3), trying=trying)
+        solver = solver_for(tried_outlines(sales_paths, 16))
         stepped = [pipeline.work_task(p, store, connector, author, solver) for p in proposed.proposals]
 
     assert [t.status for t in stepped] == [t.status for t in whole.tasks] == ["accepted", "accepted", "not written"]

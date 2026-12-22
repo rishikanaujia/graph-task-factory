@@ -24,15 +24,15 @@ from graph_task_factory.dal.models import Connection, Run, RunTask
 from graph_task_factory.engine.config import ModelSettings, Provider, RoleModel
 from graph_task_factory.engine.connectors import connect
 from graph_task_factory.engine.errors import LLMError
-from graph_task_factory.engine.graph import GraphStore, build_graph
+from graph_task_factory.engine.graph import build_graph
 from graph_task_factory.engine.llm import ScriptedLLM
 from graph_task_factory.engine.llm.base import Role
 from graph_task_factory.engine.llm.offered import Offered
 from graph_task_factory.engine.models import ConnectionSettings, DatabaseType
 from graph_task_factory.engine.stages.author import Written
-from graph_task_factory.engine.stages.outline import Outline, OutlineOptions, draw_outlines
+from graph_task_factory.engine.stages.outline import Outline
 from graph_task_factory.engine.tests.conftest import sales_paths  # noqa: F401
-from graph_task_factory.engine.tests.test_pipeline import intent, question_for, solver_for, written
+from graph_task_factory.engine.tests.test_pipeline import intent, question_for, solver_for, tried_outlines, written
 from graph_task_factory.utils import task_package
 from graph_task_factory.utils.jobs import BUILD_GRAPH, QUEUES, RUN_QUEUE, RUN_TASKS, TEST_CONNECTION
 from graph_task_factory.workers import runs as job
@@ -101,9 +101,9 @@ def ready(
     path = stores.store_path(settings.data_dir, connection.id, build_id)
     with connect(source) as connector:
         build_graph(connector, path, str(connection.id))
-    with GraphStore.open(path) as store:
-        outlines = draw_outlines(store, OutlineOptions(count=8, max_filters=1)).outlines
-        solver = solver_for(draw_outlines(store, OutlineOptions(count=16, max_filters=1)).outlines)
+    # The outlines a run proposes are those the trial keeps, from the graph the build made.
+    outlines = tried_outlines((sales_paths[0], path), 8)
+    solver = solver_for(tried_outlines((sales_paths[0], path), 16))
     run = runs.start(db, connection.id, build_id, dict(ASKED), 7, None, NOW)
     db.commit()
     return SimpleNamespace(connection=connection, build_id=build_id, source=source, run=run, o=outlines, solver=solver)
@@ -339,6 +339,9 @@ def test_outlines_the_designer_refuses_are_kept_with_its_reason(
     run, tasks = stored(db, ready)
     assert run.found["refused"] == [{"outline": ready.o[0].describe(), "reason": "Nobody counts these."}]
     assert [t.status for t in tasks] == ["accepted"] * 3
+    # Each outline was tried against the database before the designer saw it; any dropped is kept with why.
+    assert run.found["tried"] is True
+    assert all(o["reason"].startswith("Tried against the database:") for o in run.found["dropped_when_tried"])
 
 
 def test_a_run_taken_up_elsewhere_writes_nothing_more(

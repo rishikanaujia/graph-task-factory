@@ -791,6 +791,11 @@ class RunFoundOut(_Out):
     # Outlines the designer said nobody would ask, and those it gave no usable answer for.
     refused: list[LeftOutOut]
     not_answered: list[LeftOutOut]
+    # Whether each outline was tried against the database before the designer was asked, and those dropped
+    # then: their own query returned nothing or held a condition that changed nothing (docs/product/R17.md).
+    # A run proposed before there was a trial says it was not tried.
+    tried: bool = False
+    dropped_when_tried: list[LeftOutOut] = []
 
 
 class RunCountsOut(_Out):
@@ -862,6 +867,8 @@ class RunOut(_Out):
                 proposed=int(found.get("proposed", 0)),
                 refused=[LeftOutOut(**o) for o in found.get("refused", [])],
                 not_answered=[LeftOutOut(**o) for o in found.get("not_answered", [])],
+                tried=bool(found.get("tried", False)),
+                dropped_when_tried=[LeftOutOut(**o) for o in found.get("dropped_when_tried", [])],
             )
             if run.stage != "proposing"
             else None,

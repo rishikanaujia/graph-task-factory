@@ -307,6 +307,9 @@ def test_a_run_is_read_with_its_tasks_attempts_and_counts_and_no_result(
         "proposed": 3,
         "refused": left_out,
         "not_answered": [],
+        # Stored before outlines were tried against the database: it says they were not (docs/product/R17.md).
+        "tried": False,
+        "dropped_when_tried": [],
     }
     assert run["counts"] == {
         "pending": 1,

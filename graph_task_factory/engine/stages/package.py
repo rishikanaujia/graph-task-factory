@@ -165,6 +165,9 @@ def report(result: RunResult, info: RunInfo, packaged: dict[int, str]) -> dict[s
         "outlines_drawn": len(result.proposed.drawn.outlines),
         "duplicates_dropped": result.proposed.drawn.duplicates,
         "refused_by_designer": len(result.proposed.refused),
+        # Outlines whose own query, tried against the database, returned nothing or held a condition that changed
+        # nothing; never shown to a model (docs/product/R17.md).
+        "dropped_when_tried": len(result.proposed.dropped),
         "proposed": len(result.proposed.proposals),
         "attempted": len(result.tasks),
         "accepted": len(accepted),
@@ -202,6 +205,7 @@ def report_markdown(data: dict[str, Any]) -> str:
         "|---|---|",
         f"| Wanted | {data['wanted']} |",
         f"| Outlines drawn | {data['outlines_drawn']} ({data['duplicates_dropped']} duplicates dropped) |",
+        f"| Dropped when tried against the database | {data.get('dropped_when_tried', 0)} |",
         f"| Refused by the designer | {data['refused_by_designer']} |",
         f"| Attempted | {data['attempted']} |",
         f"| **Accepted** | **{data['accepted']}** |",
