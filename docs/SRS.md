@@ -47,7 +47,7 @@ Each requirement has an identifier, a priority (**M** must, **S** should, **C** 
 | GRF-6 | Joins are proposed between columns from shared names and measured value overlap, each with its evidence and a confidence | M | 0 |
 | GRF-7 | A column name that appears in more than a set share of tables proposes no joins | M | 0 |
 | GRF-8 | Joins are also proposed between differently named columns whose indexed values overlap strongly | S | 0 |
-| GRF-9 | A code column and the column that describes its codes are linked, by fixed rules: both are in a small table, read whole, whose code column is unique and is joined to by a trusted join, and the description says what each code means. A pair a person rejects is not linked again by a rebuild (docs/product/R17.md) | S | 0 |
+| GRF-9 | A code column and the column that describes its codes are linked, by fixed rules: both are in a small table, read whole, whose code column is unique and is joined to by a trusted join, and the description says what each code means, preferring one that does not repeat the code. A pair a person rejects is not linked again by a rebuild, and the code's next description is considered in its place (docs/product/R17.md) | S | 0 |
 | GRF-10 | A build has caps on values per column, values in total and source queries, and reports when one was reached | M | 0 |
 | GRF-11 | A rebuild replaces the previous graph only when it has finished | M | 0 |
 | GRF-12 | A rebuild keeps everything a person recorded | M | 1 |
