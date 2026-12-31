@@ -147,7 +147,7 @@ A model (the **designer**) is then given an outline and the notes on its tables,
 
 ## 5. Authoring and validation
 
-The **author** model is given the intent, the outline, and the columns and listed values of the outline's tables. It returns, as structured output: the question, the reference SQL, and which words of the question each filter and join answers.
+The **author** model is given the intent, the outline, and the columns and listed values of the outline's tables, and, for each column the outline returns, groups by or totals, the columns of its table a reader could take for it, with a few stored values of each (`look_alikes`: sharing a word of its name that is not the table's or a word of storage, or both flags; docs/product/R17.md, section 7), so that the question names what is returned in words that fit it alone. It returns, as structured output: the question, the reference SQL, and which words of the question each filter and join answers.
 
 The question must be what a person would ask: it names things as people do ("the Mathematics department"), not as the schema does.
 
