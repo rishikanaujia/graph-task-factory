@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -104,17 +106,21 @@ def test_only_a_unique_code_of_a_small_table_read_whole_is_linked_to_a_varied_lo
     found = D.candidates(
         [facts("t", "code", **code), facts("t", "said", **said)], [JOIN], TEXT, {"t": rows}, trust_from=0.8
     )
-    assert found == ([(("t", "code"), ("t", "said"))] if linked else [])
+    assert found == ([(("t", "code"), (("t", "said"),))] if linked else [])
 
 
-def test_a_join_too_weak_to_make_tasks_links_no_code_and_the_most_varied_description_is_taken() -> None:
-    """Only a join that may be used makes a lookup; of two descriptions, the one with more values."""
+def test_a_join_too_weak_to_make_tasks_links_no_code_and_every_description_is_kept_the_most_varied_first() -> None:
+    """Only a join that may be used makes a lookup; of several descriptions, each is kept, the one with more values
+    first, then the longer, then the first by name."""
     weak = {**JOIN, "origin": "inferred", "confidence": 0.5}
-    pair = [facts("t", "code"), facts("t", "said", avg_length=6.0)]
-    assert D.candidates(pair, [weak], TEXT, {"t": 6}, trust_from=0.8) == []
-    two = [*pair, facts("t", "other", avg_length=9.0, distinct=6), facts("t", "said", avg_length=6.0, distinct=6)]
-    types = {**TEXT, ("t", "other"): DataType.TEXT}
-    assert D.candidates(two[:2] + [two[2]], [JOIN], types, {"t": 6}, 0.8) == [(("t", "code"), ("t", "other"))]
+    ten = {"rows_read": 10, "non_null": 10, "distinct": 10}
+    pair = [facts("t", "code", **ten), facts("t", "said", **{**ten, "avg_length": 12.0, "distinct": 9})]
+    assert D.candidates(pair, [weak], TEXT, {"t": 10}, trust_from=0.8) == []
+    more = [*pair, facts("t", "other", **ten, avg_length=9.0), facts("t", "also", **ten, avg_length=9.0)]
+    types = {**TEXT, ("t", "other"): DataType.TEXT, ("t", "also"): DataType.TEXT}
+    assert D.candidates(more, [JOIN], types, {"t": 10}, 0.8) == [
+        (("t", "code"), (("t", "also"), ("t", "other"), ("t", "said")))
+    ]
 
 
 def test_a_code_is_read_through_its_lookup_on_the_code_or_on_its_meaning(sales_paths: tuple[Path, Path]) -> None:
@@ -159,4 +165,105 @@ def test_of_two_columns_found_to_describe_each_other_one_pair_is_kept() -> None:
     """Each unique and as long as the other, and each joined to: the code is the first by name."""
     both = [facts("t", "code", avg_length=4.0), facts("t", "said", avg_length=4.0)]
     joins = [JOIN, {**JOIN, "to_column": "said", "from_column": "said"}]
-    assert D.candidates(both, joins, TEXT, {"t": 6}, 0.8) == [(("t", "code"), ("t", "said"))]
+    assert D.candidates(both, joins, TEXT, {"t": 6}, 0.8) == [(("t", "code"), (("t", "said"),))]
+
+
+TERMS = [
+    ("1995JA", "January Term 1994-1995", "1995JA-January Term 1994-1995"),
+    ("1995SU", "Summer Term 1995", "1995SU-Summer Term 1995"),
+    ("1996SP", "Spring Term 1995-1996", "1996SP-Spring Term 1995-1996"),
+]
+CODE, DESCRIPTION, SELECTOR = ("terms", "code"), ("terms", "description"), ("terms", "selector")
+
+
+def linked(tmp_path: Path, rows: list[tuple[str, ...]], descriptions: tuple, rejected: frozenset = frozenset()):  # noqa: ANN201
+    """`link` on a terms table of the rows given, with the descriptions in the order the rules would give them."""
+    tmp_path.mkdir(exist_ok=True)
+    db = tmp_path / "terms.sqlite"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE terms (code TEXT, description TEXT, selector TEXT)")
+        conn.executemany("INSERT INTO terms VALUES (?, ?, ?)", rows)
+    with connect(ConnectionSettings(type=DatabaseType.SQLITE, database=str(db))) as connector:
+        schema = connector.read_schema()
+        before = connector.queries_sent
+        found = D.link(connector, schema, [(CODE, descriptions)], rejected, lambda: True, 200)
+        return found, connector.queries_sent - before
+
+
+def test_a_description_that_repeats_its_code_gives_way_to_one_that_does_not_in_one_statement(tmp_path: Path) -> None:
+    """A term's selector ("1995JA-January Term 1994-1995") is the more varied, and comes first; its description
+    ("January Term 1994-1995") says what the code means without repeating it, and is taken. The code and both
+    descriptions are read in one statement."""
+    found, queries = linked(tmp_path, TERMS, (SELECTOR, DESCRIPTION))
+    assert queries == 1 and found.not_read == []
+    [pair] = found.pairs
+    assert (pair.description, pair.rejected) == ("description", False)
+    assert dict(pair.meanings) == {code: said for code, said, _ in TERMS}
+
+
+def test_when_every_description_repeats_its_code_the_first_is_taken(tmp_path: Path) -> None:
+    """A preference, not a rule that drops a pair: with nothing better, the selector is linked as before."""
+    rows = [(code, selector, selector) for code, _, selector in TERMS]
+    [pair] = linked(tmp_path, rows, (SELECTOR, DESCRIPTION))[0].pairs
+    assert pair.description == "selector"
+
+
+def test_a_name_that_holds_its_code_is_kept_over_a_longer_column_that_does_not(tmp_path: Path) -> None:
+    """The shipped sample's products are named "Alpine Walking Boot 1"; the column beside the names holds JSON, which
+    does not repeat the code but is no description of it. A longer column is something else, not the same words
+    without the code."""
+    rows = [(str(n), f"Alpine Walking Boot {n}", f'{{"colour": "red", "weight_g": {n * 100}}}') for n in range(1, 4)]
+    [pair] = linked(tmp_path, rows, (DESCRIPTION, SELECTOR))[0].pairs
+    assert pair.description == "description"
+
+
+def test_a_description_that_is_only_its_code_gives_way_to_any_that_does_not_repeat_it(tmp_path: Path) -> None:
+    """On dw a department's `DLC_CODE` is its key again; its name, though longer, is what the key means."""
+    rows = [("D_CORE", "D_CORE", "Facilities Building Core"), ("D_PLAN", "D_PLAN", "Campus Planning")]
+    [pair] = linked(tmp_path, rows, (DESCRIPTION, SELECTOR))[0].pairs
+    assert pair.description == "selector"
+    assert D.only_the_code([("a", " A "), ("b", "B")]) and not D.only_the_code([("a", "a b"), ("b", "c")])
+
+
+def test_a_rejected_description_is_kept_as_rejected_and_the_next_is_considered_in_its_place(tmp_path: Path) -> None:
+    """A person who rejects the description of a code says "not this column", not "this code means nothing"; with
+    every description rejected, nothing of the table is read."""
+    found, _ = linked(tmp_path, TERMS, (DESCRIPTION, SELECTOR), frozenset({(CODE, DESCRIPTION)}))
+    assert [(d.description, d.rejected) for d in found.pairs] == [("description", True), ("selector", False)]
+    both = frozenset({(CODE, DESCRIPTION), (CODE, SELECTOR)})
+    found, queries = linked(tmp_path / "again", TERMS, (DESCRIPTION, SELECTOR), both)
+    assert queries == 0 and [(d.description, d.rejected) for d in found.pairs] == [
+        ("description", True),
+        ("selector", True),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("code", "meaning", "holds"),
+    [
+        ("2022SP", "2022SP-Spring Term 2021-2022", True),
+        ("ida", "IDA: Ida Hall", True),
+        ("BLDG SRV", "bldg srv area", True),
+        ("32", "320 Main Street", False),
+        ("32", "Building 132", False),
+        ("a.b", "axb", False),
+        ("", "anything", False),
+        ("SP", "Spring", False),
+    ],
+)
+def test_a_code_is_held_in_a_meaning_only_as_a_word_of_its_own(code: str, meaning: str, holds: bool) -> None:
+    """Case aside, bounded by what is not a letter or digit; the code is matched as written, never as a pattern."""
+    assert D.holds_code(code, meaning) is holds
+
+
+def test_a_description_repeats_its_code_from_half_the_codes_and_a_long_hostile_meaning_is_searched_at_once() -> None:
+    """`HOLDS_CODE_SHARE` of the codes; and a megabyte that almost holds a long code is judged in well under a
+    second."""
+    assert D.repeats_code([("A", "A one"), ("B", "two")]) and not D.repeats_code(
+        [("A", "A one"), ("B", "x"), ("C", "y")]
+    )
+    assert not D.repeats_code([])
+    began = time.perf_counter()
+    assert not D.holds_code("a" * 500 + "b", "a" * 1_000_000)
+    assert D.holds_code("a", "a" * 1_000_000 + " a")
+    assert time.perf_counter() - began < 0.5

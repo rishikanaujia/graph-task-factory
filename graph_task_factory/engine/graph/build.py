@@ -558,9 +558,9 @@ def _describe(
     """Code columns and the columns that say what their codes mean, by the rules of `describes.py`."""
     types = {(t.name, c.name): c.data_type for t in schema.tables for c in t.columns}
     rows = {t["name"]: t.get("rows") for t in gathered.snapshot}
-    pairs = describes_module.candidates(gathered.facts, store.joins(), types, rows, options.trust_joins_from)
+    found = describes_module.candidates(gathered.facts, store.joins(), types, rows, options.trust_joins_from)
     return describes_module.link(
-        connector, schema, pairs, options.decisions.rejected_descriptions, budget.allows, options.max_value_length
+        connector, schema, found, options.decisions.rejected_descriptions, budget.allows, options.max_value_length
     )
 
 
